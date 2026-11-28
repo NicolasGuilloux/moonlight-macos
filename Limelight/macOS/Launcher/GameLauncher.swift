@@ -410,7 +410,11 @@ private struct GameDetailsView: View {
     }
 
     private var displayName: String {
-        model.game?.name ?? focus.title.displayName
+        guard let name = model.game?.name else {
+            return focus.title.displayName
+        }
+        // SteamGridDB tells same-name games apart with the year, which the badges already show.
+        return name.replacingOccurrences(of: #"\s*\((19|20)\d{2}\)$"#, with: "", options: .regularExpression)
     }
 
     private struct BadgeInfo: Hashable {

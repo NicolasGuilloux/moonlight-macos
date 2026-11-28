@@ -83,9 +83,57 @@ struct GameTitle: Hashable {
     let raw: String
     /// Name without the platform suffix, for display.
     let displayName: String
-    /// Name used to search SteamGridDB, also the cache key.
+    /// Name used to search SteamGridDB.
     let searchName: String
     let platform: String?
+
+    /// Key for the cached match and the user's chosen match. The platform is part of it, because
+    /// "Ocarina of Time (N64)" and "Ocarina of Time (Switch 2)" are different games on SteamGridDB.
+    var matchKey: String {
+        platform.map { "\(searchName)|\($0)" } ?? searchName
+    }
+
+    /// Years the platform got new games, to tell an original from its remake. Nil when unknown.
+    var platformYears: ClosedRange<Int>? {
+        platform.flatMap { Self.platformYears[$0] }
+    }
+
+    private static let platformYears: [String: ClosedRange<Int>] = [
+        "Nintendo Switch 2": 2025...2100,
+        "Nintendo Switch": 2017...2100,
+        "Wii U": 2012...2017,
+        "Wii": 2006...2013,
+        "GameCube": 2001...2007,
+        "Nintendo 64": 1996...2002,
+        "Super Nintendo": 1990...1999,
+        "NES": 1983...1995,
+        "Game Boy": 1989...2002,
+        "Game Boy Color": 1998...2003,
+        "Game Boy Advance": 2001...2008,
+        "Nintendo DS": 2004...2014,
+        "Nintendo 3DS": 2011...2020,
+        "PlayStation": 1994...2006,
+        "PlayStation 2": 2000...2013,
+        "PlayStation 3": 2006...2017,
+        "PlayStation 4": 2013...2100,
+        "PlayStation 5": 2020...2100,
+        "PSP": 2004...2014,
+        "PS Vita": 2011...2019,
+        "Xbox": 2001...2008,
+        "Xbox 360": 2005...2016,
+        "Xbox One": 2013...2100,
+        "Mega Drive": 1988...1998,
+        "Dreamcast": 1998...2007,
+        "Saturn": 1994...2000,
+    ]
+
+    /// Whether the platform sells games on the Nintendo eShop, which SteamGridDB lists as a store.
+    var isNintendoPlatform: Bool {
+        guard let platform else {
+            return false
+        }
+        return platform.hasPrefix("Nintendo") || ["Wii U", "Wii", "GameCube", "Super Nintendo", "NES"].contains(platform) || platform.hasPrefix("Game Boy")
+    }
 
     private static let platforms: [String: String] = [
         "switch": "Nintendo Switch",
@@ -311,7 +359,7 @@ actor SteamGridDBService {
         }
         loadIfNeeded()
 
-        if let overrideId = Self.overrides[title.searchName] {
+        if let overrideId = Self.override(for: title) {
             if overrideId == 0 {
                 return nil
             }
@@ -328,7 +376,7 @@ actor SteamGridDBService {
             return game
         }
 
-        if let record = matches[title.searchName],
+        if let record = matches[title.matchKey],
            record.game != nil || Date().timeIntervalSince(record.date) < Self.missRetryInterval {
             return record.game
         }
@@ -340,8 +388,8 @@ actor SteamGridDBService {
         guard let results = found else {
             return nil
         }
-        let game = Self.bestMatch(for: title.searchName, in: results)
-        matches[title.searchName] = MatchRecord(game: game, date: Date())
+        let game = Self.bestMatch(for: title, in: results)
+        matches[title.matchKey] = MatchRecord(game: game, date: Date())
         saveMatches()
         return game
     }
@@ -393,19 +441,21 @@ actor SteamGridDBService {
 
     func setOverride(_ gameId: Int?, for title: GameTitle) {
         var overrides = Self.overrides
-        overrides[title.searchName] = gameId
-        UserDefaults.standard.set(overrides.mapValues { $0 }, forKey: Self.overridesKey)
+        overrides[title.matchKey] = gameId
+        // Matches chosen before the key included the platform.
+        overrides[title.searchName] = nil
+        UserDefaults.standard.set(overrides, forKey: Self.overridesKey)
         Task { @MainActor in
             NotificationCenter.default.post(name: .steamGridDBArtworkDidChange, object: nil)
         }
     }
 
     nonisolated func hasOverride(for title: GameTitle) -> Bool {
-        Self.overrides[title.searchName] != nil
+        Self.override(for: title) != nil
     }
 
     nonisolated func usesHostArtwork(for title: GameTitle) -> Bool {
-        Self.overrides[title.searchName] == 0
+        Self.override(for: title) == 0
     }
 
     func clearCache() {
@@ -436,20 +486,80 @@ actor SteamGridDBService {
         (UserDefaults.standard.dictionary(forKey: overridesKey) as? [String: Int]) ?? [:]
     }
 
-    /// Prefers an exact name match, then a verified game, then SteamGridDB's own order.
-    private static func bestMatch(for name: String, in results: [SteamGridDBGame]) -> SteamGridDBGame? {
-        let normalized = normalize(name)
-        if let exact = results.first(where: { normalize($0.name) == normalized }) {
-            return exact
-        }
-        return results.first
+    private static func override(for title: GameTitle) -> Int? {
+        let overrides = self.overrides
+        return overrides[title.matchKey] ?? overrides[title.searchName]
     }
 
-    private static func normalize(_ name: String) -> String {
+    /// Ranks the search results, best first:
+    /// 1. The same name, or the same name with an edition such as "Remake", "(2026)" or
+    ///    "Nintendo Switch 2 Edition"; then names that start with the searched name; then the rest.
+    /// 2. A release year within the years the platform got new games, so "(Switch 2)" picks the 2026
+    ///    remake and "(N64)" the 1998 original. Games without a release date come between the two.
+    /// 3. The exact name over an edition, a game sold on the platform's store, a verified game,
+    ///    and finally SteamGridDB's own order.
+    static func bestMatch(for title: GameTitle, in results: [SteamGridDBGame]) -> SteamGridDBGame? {
+        let query = normalize(title.searchName)
+        let ranked = results.enumerated().map { index, game -> (game: SteamGridDBGame, key: [Int]) in
+            let name = normalize(game.name)
+            let nameTier: Int
+            let isExact = name == query
+            if isExact || stripEditions(name) == query {
+                nameTier = 2
+            } else if name.hasPrefix(query + " ") {
+                nameTier = 1
+            } else {
+                nameTier = 0
+            }
+
+            let eraFit: Int
+            if let years = title.platformYears, let year = game.releaseYear {
+                eraFit = years.contains(year) ? 1 : -1
+            } else {
+                eraFit = 0
+            }
+
+            let types = game.types ?? []
+            let storeFit = (title.isNintendoPlatform && types.contains("eshop")) || (title.platform == "Steam" && types.contains("steam")) ? 1 : 0
+
+            return (game, [nameTier, eraFit, isExact ? 1 : 0, storeFit, game.verified == true ? 1 : 0, -index])
+        }
+        return ranked.max { $0.key.lexicographicallyPrecedes($1.key) }?.game
+    }
+
+    static func normalize(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
+    }
+
+    /// Edition words that SteamGridDB appends to remakes and re-releases, in normalized form.
+    private static let editionSuffixes = [
+        "nintendo switch 2 edition", "switch 2 edition", "nintendo switch edition", "switch edition",
+        "definitive edition", "complete edition", "deluxe edition", "game of the year edition", "goty edition",
+        "goty", "deluxe", "remake", "remastered", "remaster", "hd remaster", "hd", "3d", "dx", "reloaded",
+    ]
+
+    /// Removes edition words and years from the end of a normalized name.
+    private static func stripEditions(_ name: String) -> String {
+        var words = name.split(separator: " ").map(String.init)
+        var changed = true
+        while changed && words.count > 1 {
+            changed = false
+            if let last = words.last, last.count == 4, let year = Int(last), (1970...2100).contains(year) {
+                words.removeLast()
+                changed = true
+                continue
+            }
+            let joined = words.joined(separator: " ")
+            for suffix in editionSuffixes where joined.hasSuffix(" " + suffix) {
+                words.removeLast(suffix.split(separator: " ").count)
+                changed = true
+                break
+            }
+        }
+        return words.joined(separator: " ")
     }
 
     // MARK: Artwork
@@ -573,7 +683,8 @@ actor SteamGridDBService {
 
     // MARK: Persistence
 
-    private var matchesFile: URL { cacheDirectory.appendingPathComponent("matches.json") }
+    /// Versioned: matches made by an earlier ranking are looked up again.
+    private var matchesFile: URL { cacheDirectory.appendingPathComponent("matches-v2.json") }
     private var artFile: URL { cacheDirectory.appendingPathComponent("artwork.json") }
 
     private func loadIfNeeded() {
@@ -581,6 +692,8 @@ actor SteamGridDBService {
             return
         }
         loaded = true
+        // Matches made by the first ranking, which ignored the platform.
+        try? FileManager.default.removeItem(at: cacheDirectory.appendingPathComponent("matches.json"))
         if let data = try? Data(contentsOf: matchesFile),
            let decoded = try? JSONDecoder().decode([String: MatchRecord].self, from: data) {
             matches = decoded

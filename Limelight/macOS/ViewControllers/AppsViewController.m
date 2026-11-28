@@ -7,6 +7,7 @@
 //
 
 #import "AppsViewController.h"
+#import <QuartzCore/QuartzCore.h>
 #import "AppsViewControllerDelegate.h"
 #import "AppCell.h"
 #import "AppCellView.h"
@@ -15,7 +16,6 @@
 #import "NSWindow+Moonlight.h"
 #import "NSCollectionView+Moonlight.h"
 #import "NSApplication+Moonlight.h"
-#import "ImageFader.h"
 #import "NSView+Moonlight.h"
 
 #import "Moonlight-Swift.h"
@@ -350,34 +350,19 @@ const CGFloat scaleBase = 1.125;
     }
 
     NSImage *fastCacheImage = steamGridCover ?: [self.boxArtCache objectForKey:app.id];
-    if (fastCacheImage != nil) {
-        item.appCoverArt.image = fastCacheImage;
-        item.placeholderView.hidden = YES;
-    } else {
-        item.appCoverArt.image = nil;
+    [self showCover:fastCacheImage onItem:item animated:NO];
+    if (fastCacheImage == nil) {
         
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_BACKGROUND, 0), ^{
             NSImage* cacheImage = [AppsViewController loadBoxArtForCaching:app];
             if (cacheImage != nil) {
                 
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    AppCell *currentItem = (AppCell *)[self.collectionView itemAtIndexPath:indexPath];
-                    // A SteamGridDB cover that arrived first wins over the host's box art.
-                    BOOL hasSteamGridCover = [self.steamGridCoverCache objectForKey:app.id] != nil;
-                    if (!hasSteamGridCover && [item.app.id isEqualToString:currentItem.app.id]) {
-                        if (item.appCoverArt != nil) {
-                            [ImageFader transitionImageViewWithOldImageView:item.appCoverArt newImageViewBlock:^NSImageView * _Nonnull {
-                                NSImageView *newImageView = [[NSImageView alloc] init];
-                                [newImageView smoothRoundCornersWithCornerRadius:APP_CELL_CORNER_RADIUS];
-
-                                return newImageView;
-                            } duration:0.3 image:cacheImage completionBlock:^(NSImageView * _Nonnull newImageView) {
-                                item.appCoverArt = newImageView;
-                                item.placeholderView.hidden = YES;
-                            }];
-                        }
-                    }
                     [self.boxArtCache setObject:cacheImage forKey:app.id];
+                    // The cell may show another app by now, and a SteamGridDB cover that arrived first wins.
+                    if (item.app == app && [self.steamGridCoverCache objectForKey:app.id] == nil) {
+                        [self showCover:cacheImage onItem:item animated:YES];
+                    }
                     if (app == self.focusedApp) {
                         [self updateLauncherFocus];
                     }
@@ -975,18 +960,25 @@ static const CGFloat runningAnimationDuration = 1.0;
 
 - (void)transitionCellForApp:(TemporaryApp *)app toImage:(NSImage *)image {
     AppCell *item = [self cellForApp:app];
-    if (item == nil || item.appCoverArt == nil) {
-        return;
+    if (item.app == app) {
+        [self showCover:image onItem:item animated:YES];
     }
-    [ImageFader transitionImageViewWithOldImageView:item.appCoverArt newImageViewBlock:^NSImageView * _Nonnull {
-        NSImageView *newImageView = [[NSImageView alloc] init];
-        [newImageView smoothRoundCornersWithCornerRadius:APP_CELL_CORNER_RADIUS];
-        
-        return newImageView;
-    } duration:0.3 image:image completionBlock:^(NSImageView * _Nonnull newImageView) {
-        item.appCoverArt = newImageView;
-        item.placeholderView.hidden = YES;
-    }];
+}
+
+/// Sets a cell's cover in place, fading when animated. Using one image view means the last image set
+/// always wins, even when a cell is reused for another app while a fade is running.
+- (void)showCover:(NSImage *)image onItem:(AppCell *)item animated:(BOOL)animated {
+    if (animated) {
+        item.appCoverArt.wantsLayer = YES;
+        CATransition *fade = [CATransition animation];
+        fade.type = kCATransitionFade;
+        fade.duration = 0.3;
+        [item.appCoverArt.layer addAnimation:fade forKey:@"coverFade"];
+    } else {
+        [item.appCoverArt.layer removeAnimationForKey:@"coverFade"];
+    }
+    item.appCoverArt.image = image;
+    item.placeholderView.hidden = image != nil;
 }
 
 - (void)loadSteamGridCoverForApp:(TemporaryApp *)app {
