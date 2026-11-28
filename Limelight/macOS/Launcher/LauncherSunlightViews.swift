@@ -207,10 +207,15 @@ struct GameActionButtons: View {
                         model.play(game)
                     }
                     .help(Text("Start streaming this game"))
-                    if state == .updateRequired, model.can("update", game) {
+                    if state == .updateRequired, model.companion.isConnected {
+                        // Greyed when the provider updates the game itself, on the PC.
+                        let reason = model.updateUnavailableReason(game)
                         GlassButton(title: String(localized: "Update"), systemImage: "arrow.triangle.2.circlepath", height: height, fontSize: large ? 16 : 13) {
                             model.update(game)
                         }
+                        .disabled(reason != nil)
+                        .opacity(reason == nil ? 1 : 0.5)
+                        .help(reason.map { Text(verbatim: $0) } ?? Text("Update \(game.name) on \(model.hostLabel)"))
                     }
                 } else if !state.isBusy {
                     PrimaryButton(title: String(localized: "Install"), systemImage: "arrow.down.to.line", height: height) {
@@ -237,8 +242,35 @@ struct GameActionButtons: View {
             }
             if state.isBusy {
                 DownloadStatusView(state: state, download: downloads[game.sunlightKey ?? SunlightGameKey(provider: "", id: "")], large: large)
+            } else if state == .updateRequired {
+                UpdateRequiredHint(reason: model.updateUnavailableReason(game), large: large)
             }
         }
+    }
+}
+
+/// "Update Required", and why Update is greyed when the game's store updates it on the PC.
+struct UpdateRequiredHint: View {
+    let reason: String?
+    var large = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .foregroundColor(LauncherPalette.warning)
+            Text(verbatim: SunlightFormat.state(.updateRequired))
+                .fontWeight(.semibold)
+                .foregroundColor(.white)
+            if let reason {
+                Text(verbatim: reason)
+                    .foregroundColor(.white.opacity(0.7))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.system(size: large ? 14 : 12))
+        // Wraps before the artwork credit at the bottom right of the hero.
+        .frame(maxWidth: large ? 520 : 560, alignment: .leading)
     }
 }
 
@@ -325,6 +357,21 @@ struct CoverStateOverlay: View {
             .padding(compact ? 4 : 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+        } else if state == .updateRequired {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                if !compact {
+                    Text("Needs Update", comment: "On a cover: the game has an update to install on the PC")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            .font(.system(size: compact ? 8 : 10.5, weight: .bold))
+            .foregroundColor(.white)
+            .padding(compact ? 4 : 8)
+            .frame(maxWidth: .infinity, alignment: compact ? .trailing : .leading)
+            .background(LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+            .help(Text("An update is waiting for \(game.name) on \(model.hostLabel)"))
         } else if !game.isInstalled {
             Image(systemName: "arrow.down.to.line")
                 .font(.system(size: compact ? 8 : 11, weight: .bold))

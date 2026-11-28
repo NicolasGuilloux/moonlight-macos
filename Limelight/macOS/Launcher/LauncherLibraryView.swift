@@ -417,8 +417,8 @@ private struct HeroDetails: View {
     /// What fits in the room, from the bottom up: the status line, the buttons and a download's progress
     /// always; then the chips; then the logo, as tall as the room allows.
     private func layout(compact: Bool, hasChips: Bool) -> (logoHeight: CGFloat?, showsChips: Bool) {
-        let busy = model.installState(of: game).isBusy
-        var left = room - 28 - 50 - (busy ? 46 : 0)
+        let state = model.installState(of: game)
+        var left = room - 28 - 50 - (state.isBusy ? 46 : state == .updateRequired ? 32 : 0)
         let showsChips = hasChips && left >= 40
         if showsChips {
             left -= 40

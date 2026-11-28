@@ -738,6 +738,21 @@ final class GameLauncherModel: ObservableObject {
         return companion.can(capability, key)
     }
 
+    /// Why Update is greyed for a game that needs an update: its provider can't update it through Sunlight,
+    /// so its store updates it on the PC. Nil when Sunlight can update it, or when no update is needed.
+    func updateUnavailableReason(_ game: LauncherGame) -> String? {
+        guard installState(of: game) == .updateRequired, !can("update", game), let provider = game.sunlightKey?.provider else {
+            return nil
+        }
+        if provider == "steam" {
+            return String(localized: "Steam updates it on the PC: start the update from Steam there.")
+        }
+        if let name = companion.providers[provider]?.name, !name.isEmpty {
+            return String(localized: "\(name) updates it on the PC.")
+        }
+        return String(localized: "Its store updates it on the PC.")
+    }
+
     /// Whether Play can start the game: a Sunshine app, or an installed Sunlight game it can launch.
     func canPlay(_ game: LauncherGame) -> Bool {
         if game.app != nil {

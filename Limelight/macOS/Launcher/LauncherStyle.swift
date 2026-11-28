@@ -15,6 +15,8 @@ enum LauncherPalette {
     static let running = Color(hex: 0x34D399)
     static let runningBorder = Color(hex: 0x6EE7B7)
     static let danger = Color(hex: 0xFCA5A5)
+    /// Something waits for the user, such as an update.
+    static let warning = Color(hex: 0xFCD34D)
     static let switchOn = Color(hex: 0x2FBF77)
     static let secondaryText = Color.white.opacity(0.65)
     static let tertiaryText = Color.white.opacity(0.5)

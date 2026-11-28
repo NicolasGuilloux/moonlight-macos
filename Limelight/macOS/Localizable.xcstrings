@@ -201,6 +201,16 @@
         }
       }
     },
+    "%@ updates it on the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ le met à jour sur le PC."
+          }
+        }
+      }
+    },
     "%@ used" : {
       "localizations" : {
         "fr" : {
@@ -607,6 +617,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alternatif"
+          }
+        }
+      }
+    },
+    "An update is waiting for %@ on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ a une mise à jour en attente sur %2$@"
           }
         }
       }
@@ -2433,6 +2453,16 @@
         }
       }
     },
+    "Its store updates it on the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa boutique le met à jour sur le PC."
+          }
+        }
+      }
+    },
     "Key saved" : {
       "localizations" : {
         "fr" : {
@@ -2859,6 +2889,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nécessite Sunlight sur le PC"
+          }
+        }
+      }
+    },
+    "Needs Update" : {
+      "comment" : "On a cover: the game has an update to install on the PC",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise à jour"
           }
         }
       }
@@ -4543,6 +4584,16 @@
         }
       }
     },
+    "Steam updates it on the PC: start the update from Steam there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steam le met à jour sur le PC : lancez la mise à jour depuis Steam."
+          }
+        }
+      }
+    },
     "SteamGridDB" : {
       "shouldTranslate" : false
     },
@@ -5162,6 +5213,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mettre à jour"
+          }
+        }
+      }
+    },
+    "Update %@ on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre à jour %1$@ sur %2$@"
           }
         }
       }
