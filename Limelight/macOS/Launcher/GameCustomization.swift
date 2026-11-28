@@ -60,11 +60,10 @@ enum GameCustomizationStore {
 // MARK: - Customize sheet
 
 struct CustomizeTarget: Identifiable {
-    let app: TemporaryApp
     let title: GameTitle
 
-    var id: ObjectIdentifier {
-        ObjectIdentifier(app)
+    var id: String {
+        title.matchKey
     }
 }
 

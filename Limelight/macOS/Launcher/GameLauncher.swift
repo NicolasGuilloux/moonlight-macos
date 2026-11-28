@@ -2,8 +2,8 @@
 //  GameLauncher.swift
 //  Moonlight for macOS
 //
-//  The launcher: the library of the current host's games, a game's page, and the panels over them.
-//  AppsViewController drives it through GameLauncherPanel.
+//  The launcher: the library of the current host's games, with the games of its Sunlight companion,
+//  a game's page, and the panels over them. AppsViewController drives it through GameLauncherPanel.
 //
 
 import AppKit
@@ -20,6 +20,12 @@ final class GameLauncherPanel: NSObject {
     @objc var onPlay: ((TemporaryApp) -> Void)? {
         get { model.onPlay }
         set { model.onPlay = newValue }
+    }
+
+    /// Streams Sunlight's app for the game just queued; true when the app must be restarted for it.
+    @objc var onPlaySunlight: ((TemporaryApp, Bool) -> Void)? {
+        get { model.onPlaySunlight }
+        set { model.onPlaySunlight = newValue }
     }
 
     @objc var onQuit: ((TemporaryApp) -> Void)? {
@@ -111,6 +117,20 @@ final class GameLauncherPanel: NSObject {
             }
             .store(in: &cancellables)
 
+        Publishers.CombineLatest(model.$pairingOpen, model.$launch.map { $0 != nil })
+            .dropFirst()
+            .sink { [weak self] pairingOpen, launching in
+                guard !pairingOpen, !launching else { return }
+                DispatchQueue.main.async {
+                    self?.onPanelClosed?()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.companion.onNotice = { [weak self] notice in
+            self?.show(notice)
+        }
+
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.handleKey(event) ?? event
         }
@@ -151,6 +171,7 @@ final class GameLauncherPanel: NSObject {
             NSEvent.removeMonitor(keyMonitor)
             self.keyMonitor = nil
         }
+        model.companion.stop()
     }
 
     // MARK: Keyboard
@@ -172,7 +193,7 @@ final class GameLauncherPanel: NSObject {
         guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else {
             return event
         }
-        let browsing = !model.settingsOpen && model.launch == nil && model.status == nil
+        let browsing = !model.settingsOpen && !model.pairingOpen && model.launch == nil && model.lightbox == nil && model.status == nil
             && model.screen == .library && model.runningGame == nil
         switch event.keyCode {
         case 123 where browsing:
@@ -196,7 +217,7 @@ final class GameLauncherPanel: NSObject {
         guard let window = view.window, !(window.firstResponder is NSText) else {
             return false
         }
-        return !model.settingsOpen && model.popover == nil && model.launch == nil && model.status == nil
+        return !model.settingsOpen && !model.pairingOpen && model.popover == nil && model.launch == nil && model.lightbox == nil && model.status == nil
             && model.customizing == nil && (model.detailGame ?? model.selectedGame) != nil
     }
 
@@ -236,6 +257,9 @@ final class GameLauncherPanel: NSObject {
                 model.runningID = id
             }
         }
+        if app == nil || app !== model.sunlightApp {
+            model.sunlightStreamGameID = nil
+        }
     }
 
     @objc func setHostCover(_ image: NSImage?, forApp app: TemporaryApp) {
@@ -247,9 +271,25 @@ final class GameLauncherPanel: NSObject {
         model.syncDate = Date()
     }
 
+    /// The game list was fetched again by hand: Sunlight rescans its library too.
+    @objc func refreshCompanion() {
+        if model.companion.isConnected {
+            model.companion.refreshLibrary(rescan: true)
+        } else if model.companion.isPaired {
+            model.companion.connect()
+        }
+    }
+
     /// The current host, and every host for the machines panel.
     @objc func setHost(_ host: TemporaryHost?, hosts: [TemporaryHost]) {
         model.hostName = host?.name
+        if model.hostID != host?.uuid {
+            model.hostID = host?.uuid
+        }
+        model.companion.setHost(host.map { host in
+            let addresses = [host.activeAddress, host.address, host.localAddress, host.externalAddress, host.ipv6Address]
+            return SunlightHostRef(uuid: host.uuid, name: host.name, addresses: addresses.compactMap { $0 })
+        })
         model.hostAddress = host.map { LauncherHost(host: $0, isCurrent: true) }?.address
         model.hostOnline = host?.state == .online
         model.showsHiddenGames = host?.showHiddenApps ?? false
@@ -282,16 +322,37 @@ final class GameLauncherPanel: NSObject {
         }
     }
 
-    /// The desktop and Steam Big Picture apps, shown as top bar buttons instead of games.
-    @objc func setSystemApps(desktop: TemporaryApp?, bigPicture: TemporaryApp?) {
+    /// The desktop and Steam Big Picture apps, shown as top bar buttons instead of games, and Sunlight's
+    /// generic app, which starts the game queued in Sunlight.
+    @objc func setSystemApps(desktop: TemporaryApp?, bigPicture: TemporaryApp?, sunlight: TemporaryApp?) {
         model.desktopApp = desktop
         model.bigPictureApp = bigPicture
+        if model.sunlightApp !== sunlight {
+            model.sunlightApp = sunlight
+            model.rebuild()
+        }
     }
 
     /// Opens the Customize sheet for a game.
     @objc func customize(_ app: TemporaryApp) {
         guard let name = app.name else { return }
-        model.customizing = CustomizeTarget(app: app, title: GameTitle(name))
+        model.customizing = CustomizeTarget(title: GameTitle(name))
+    }
+
+    /// The name of the game running on the host, which may have been started by Sunlight's app.
+    @objc func runningGameName(for app: TemporaryApp) -> String {
+        if app === model.sunlightApp, let game = model.runningGame {
+            return game.name
+        }
+        return Self.displayName(for: app)
+    }
+
+    /// The name of the game about to start, which may be the game queued in Sunlight.
+    @objc func launchingGameName(for app: TemporaryApp) -> String {
+        if app === model.sunlightApp, let game = model.game(model.sunlightStreamGameID) {
+            return game.name
+        }
+        return Self.displayName(for: app)
     }
 
     /// The game's custom name, or the host's.
@@ -311,8 +372,16 @@ final class GameLauncherPanel: NSObject {
 
     // MARK: Launching
 
+    /// The game a stream of the app is for: Sunlight's app streams the game queued in Sunlight.
+    private func gameID(for app: TemporaryApp) -> String? {
+        if app === model.sunlightApp {
+            return model.sunlightStreamGameID ?? model.runningGameID
+        }
+        return app.id
+    }
+
     @objc func launchDidStart(for app: TemporaryApp) {
-        guard let id = app.id, model.game(id) != nil else { return }
+        guard let id = gameID(for: app), model.game(id) != nil else { return }
         model.closePanels()
         withAnimation(.easeOut(duration: 0.2)) {
             model.launch = LaunchProgress(gameID: id, started: Date(), step: .connecting)
@@ -362,12 +431,74 @@ final class GameLauncherPanel: NSObject {
         apps.first { SteamGridDBService.normalize($0.name ?? "").contains("big picture") }
     }
 
-    @objc static func streamDidStart(for app: TemporaryApp) {
-        GameActivityStore.shared.streamDidStart(for: app)
+    /// Sunlight's generic app (`sunlight launch`), named "Sunlight" by default.
+    @objc static func sunlightApp(in apps: [TemporaryApp]) -> TemporaryApp? {
+        apps.first { SteamGridDBService.normalize($0.name ?? "") == "sunlight" }
     }
 
-    @objc static func streamDidEnd(for app: TemporaryApp) {
-        GameActivityStore.shared.streamDidEnd(for: app)
+    /// Where the play time of a stream is counted: the Sunlight game it's for, or the app.
+    private func activityKey(for app: TemporaryApp) -> String {
+        if app === model.sunlightApp, let game = model.game(gameID(for: app)) {
+            return game.activityKey
+        }
+        return GameActivityStore.key(for: app)
+    }
+
+    private var streamActivityKey: String?
+
+    @objc func streamDidStart(for app: TemporaryApp) {
+        let key = activityKey(for: app)
+        streamActivityKey = key
+        GameActivityStore.shared.streamDidStart(forKey: key)
+    }
+
+    @objc func streamDidEnd(for app: TemporaryApp) {
+        GameActivityStore.shared.streamDidEnd(forKey: streamActivityKey ?? activityKey(for: app))
+        streamActivityKey = nil
+        if app === model.sunlightApp {
+            model.rebuild()
+        }
+    }
+
+    // MARK: Sunlight notices
+
+    private func show(_ notice: SunlightNotice) {
+        let host = model.hostLabel
+        let message: String
+        var notification: (title: String, body: String)?
+        switch notice {
+        case .installFinished(let name):
+            message = String(localized: "\(name) is installed on \(host)")
+            if LauncherNotifications.notifiesInstallFinished {
+                notification = (String(localized: "Installation Finished"), message)
+            }
+        case .installNeedsConfirmation(let name, _):
+            message = String(localized: "Confirm the installation of \(name) on the PC")
+            if LauncherNotifications.notifiesInstallFinished {
+                notification = (String(localized: "Confirm on the PC"), String(localized: "The store on \(host) is waiting for a confirmation to install \(name)."))
+            }
+        case .installExpired(let name):
+            message = String(localized: "The installation of \(name) didn't start on \(host)")
+        case .installCancelled(let name):
+            message = String(localized: "The installation of \(name) was cancelled")
+        case .uninstallFinished(let name):
+            message = String(localized: "\(name) was uninstalled from \(host)")
+        case .gameStarted(let name):
+            // Not for the game this Mac just started.
+            if model.launch != nil || model.game(model.sunlightStreamGameID)?.name == name {
+                return
+            }
+            message = String(localized: "\(name) started on \(host)")
+            if LauncherNotifications.notifiesGameStarted {
+                notification = (String(localized: "Game Started"), message)
+            }
+        case .unpaired(let reason):
+            message = reason
+        }
+        model.showToast(message)
+        if let notification, !(NSApp.isActive && view.window?.isKeyWindow == true) {
+            LauncherNotifications.post(title: notification.title, body: notification.body)
+        }
     }
 
     /// Whether the user chose to quit the running game without being asked, before starting another.
@@ -428,6 +559,12 @@ struct GameLauncherView: View {
                         .transition(.opacity)
                 }
 
+                if model.pairingOpen {
+                    SunlightPairingPanel(model: model, companion: model.companion)
+                        .frame(width: size.width, height: size.height)
+                        .transition(.opacity)
+                }
+
                 if let launch = model.launch {
                     LaunchOverlay(model: model, artwork: model.artwork, launch: launch, size: size)
                         .frame(width: size.width, height: size.height)
@@ -457,6 +594,7 @@ struct GameLauncherView: View {
         .ignoresSafeArea()
         .animation(.easeOut(duration: 0.18), value: model.popover)
         .animation(.easeOut(duration: 0.2), value: model.settingsOpen)
+        .animation(.easeOut(duration: 0.2), value: model.pairingOpen)
         .animation(.easeOut(duration: 0.3), value: model.runningID)
         .sheet(item: $model.customizing) { target in
             GameCustomizationView(target: target) {
@@ -477,7 +615,7 @@ struct GameLauncherView: View {
             }
             .transition(.opacity)
         } else if let game = model.detailGame {
-            GameDetailScreen(model: model, artwork: model.artwork, game: game, size: size)
+            GameDetailScreen(model: model, artwork: model.artwork, companion: model.companion, game: game, size: size)
                 .id(game.id)
                 .transition(.opacity)
         } else if let running = model.runningGame {
@@ -485,9 +623,10 @@ struct GameLauncherView: View {
                 .transition(.opacity)
         } else if model.filter == .available {
             ScrollView(.vertical) {
-                AvailableSection(hostName: model.hostLabel)
+                AvailableSection(model: model, artwork: model.artwork, width: size.width - 80)
                     .padding(.top, 80)
                     .padding(.horizontal, 40)
+                    .padding(.bottom, 40)
             }
         } else {
             LibraryHeroScreen(model: model, artwork: model.artwork, size: size)

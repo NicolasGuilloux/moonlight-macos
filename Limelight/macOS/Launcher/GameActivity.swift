@@ -2,7 +2,7 @@
 //  GameActivity.swift
 //  Moonlight for macOS
 //
-//  Local play history for each host app: last played date, total streaming time and session count.
+//  Local play history for each host app and Sunlight game: last played date, total streaming time and session count.
 //
 
 import Foundation
@@ -37,20 +37,24 @@ final class GameActivityStore {
     }
 
     func activity(for app: TemporaryApp) -> GameActivity? {
-        activities[Self.key(for: app)]
+        activity(forKey: Self.key(for: app))
     }
 
-    /// When the stream of the app started from this Mac, while it runs.
-    func sessionStart(for app: TemporaryApp) -> Date? {
-        sessionStarts[Self.key(for: app)]
+    /// By key: an app's, or a Sunlight game's (see SunlightGameFlags.key).
+    func activity(forKey key: String) -> GameActivity? {
+        activities[key]
     }
 
-    func streamDidStart(for app: TemporaryApp) {
-        sessionStarts[Self.key(for: app)] = Date()
+    /// When the stream of the game started from this Mac, while it runs.
+    func sessionStart(forKey key: String) -> Date? {
+        sessionStarts[key]
     }
 
-    func streamDidEnd(for app: TemporaryApp) {
-        let key = Self.key(for: app)
+    func streamDidStart(forKey key: String) {
+        sessionStarts[key] = Date()
+    }
+
+    func streamDidEnd(forKey key: String) {
         guard let start = sessionStarts.removeValue(forKey: key) else {
             return
         }

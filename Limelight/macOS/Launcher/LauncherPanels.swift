@@ -50,7 +50,7 @@ struct MachinesPanel: View {
                     .overlay(Color.white.opacity(0.12))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                CurrentHostDetails(model: model, host: current)
+                CurrentHostDetails(model: model, companion: model.companion, host: current)
             }
         }
         .padding(8)
@@ -146,9 +146,10 @@ private struct HostRow: View {
     }
 }
 
-/// The current host's wake-up, games, disk space and last refresh.
+/// The current host's wake-up, Sunlight, games, disk space and last refresh.
 private struct CurrentHostDetails: View {
     @ObservedObject var model: GameLauncherModel
+    @ObservedObject var companion: SunlightCompanion
     let host: LauncherHost
 
     var body: some View {
@@ -157,20 +158,49 @@ private struct CurrentHostDetails: View {
                 .padding(.top, 6)
 
             row(String(localized: "Wake-on-LAN"), host.canWake ? String(localized: "Ready") : String(localized: "MAC address unknown"))
-            row(String(localized: "Games"), model.games.count == 1 ? String(localized: "1 installed") : String(localized: "\(model.games.count) installed"))
+            HStack {
+                Text(verbatim: "Sunlight")
+                    .foregroundColor(.white.opacity(0.68))
+                Spacer()
+                if companion.status == .found && !companion.pairing.isActive {
+                    Button(String(localized: "Pair…")) {
+                        model.closePanels()
+                        model.openPairing()
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(LauncherPalette.accent)
+                } else {
+                    Text(verbatim: SunlightStatusText.text(companion))
+                        .lineLimit(1)
+                }
+            }
+            row(String(localized: "Games"), gamesText)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("Disk Space")
                         .foregroundColor(.white.opacity(0.68))
                     Spacer()
-                    SoonBadge()
+                    if let space = companion.diskSpace {
+                        Text("\(SunlightFormat.bytes(space.free)) free of \(SunlightFormat.bytes(space.total))")
+                            .monospacedDigit()
+                    }
                 }
-                Capsule()
-                    .fill(Color.white.opacity(0.15))
-                    .frame(height: 6)
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.15))
+                        if let space = companion.diskSpace {
+                            let used = Double(space.total - space.free) / Double(space.total)
+                            Capsule()
+                                .fill(used > 0.9 ? Color.orange : LauncherPalette.accent)
+                                .frame(width: max(6, geometry.size.width * min(1, max(0, used))))
+                        }
+                    }
+                }
+                .frame(height: 6)
             }
-            .comingSoon()
+            .opacity(companion.diskSpace == nil ? 0.4 : 1)
+            .help(companion.diskSpace == nil ? Text("Shown when Sunlight runs on the PC") : Text(verbatim: diskHelp))
 
             HStack {
                 TimelineView(.periodic(from: Date(), by: 30)) { _ in
@@ -199,6 +229,24 @@ private struct CurrentHostDetails: View {
         .font(.system(size: 13))
         .padding(.horizontal, 12)
         .padding(.bottom, 10)
+    }
+
+    /// "12 installed · 30 available"
+    private var gamesText: String {
+        let installed = model.games.filter(\.isInstalled).count
+        let available = model.games.count - installed
+        let text = installed == 1 ? String(localized: "1 installed") : String(localized: "\(installed) installed")
+        return available > 0 ? String(localized: "\(text) · \(available) available") : text
+    }
+
+    /// Each library folder and its free space.
+    private var diskHelp: String {
+        companion.libraries.map { library in
+            if let free = library.freeBytes {
+                return String(localized: "\(library.path): \(SunlightFormat.bytes(free)) free")
+            }
+            return library.path
+        }.joined(separator: "\n")
     }
 
     private func row(_ title: String, _ value: String) -> some View {
@@ -290,7 +338,7 @@ struct SearchPanel: View {
     private var results: [LauncherGame] {
         let query = model.searchText.trimmingCharacters(in: .whitespaces)
         let matches = query.isEmpty ? model.games : model.games.filter {
-            $0.name.localizedCaseInsensitiveContains(query) || ($0.app.name ?? "").localizedCaseInsensitiveContains(query)
+            $0.name.localizedCaseInsensitiveContains(query) || ($0.app?.name ?? $0.remote?.name ?? "").localizedCaseInsensitiveContains(query)
         }
         return Array(matches.prefix(6))
     }
@@ -335,12 +383,14 @@ private struct SearchResultRow: View {
 
     private var badge: some View {
         let running = model.isRunning(game)
-        return Text(running ? String(localized: "Running") : String(localized: "Installed.state", defaultValue: "Installed"))
+        let state = model.installState(of: game)
+        let installed = state == .installed || state == .unknown
+        return Text(running ? String(localized: "Running") : SunlightFormat.state(state))
             .font(.system(size: 11.5, weight: .semibold))
-            .foregroundColor(running ? Color(hex: 0x04120C) : Color(hex: 0xA7F3D0))
+            .foregroundColor(running ? Color(hex: 0x04120C) : (installed ? Color(hex: 0xA7F3D0) : .white.opacity(0.75)))
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(Capsule().fill(running ? Color(hex: 0x10B981).opacity(0.85) : Color(hex: 0x34D399).opacity(0.2)))
+            .background(Capsule().fill(running ? Color(hex: 0x10B981).opacity(0.85) : (installed ? Color(hex: 0x34D399).opacity(0.2) : Color.white.opacity(0.12))))
     }
 }
 

@@ -94,6 +94,9 @@
     self.launcherPanel.onPlay = ^(TemporaryApp *app) {
         [weakSelf openApp:app];
     };
+    self.launcherPanel.onPlaySunlight = ^(TemporaryApp *app, BOOL restart) {
+        [weakSelf openApp:app restart:restart];
+    };
     self.launcherPanel.onQuit = ^(TemporaryApp *app) {
         [weakSelf quitApp:app completion:nil];
     };
@@ -119,6 +122,7 @@
         if (!weakSelf.isStreaming) {
             [weakSelf retryLoadingApps];
         }
+        [weakSelf.launcherPanel refreshCompanion];
     };
     self.launcherPanel.onShowHiddenGames = ^(BOOL show) {
         weakSelf.host.showHiddenApps = show;
@@ -203,7 +207,7 @@
     streamVC.app = self.runningApp;
 
     TemporaryApp *streamedApp = self.runningApp;
-    [GameLauncherPanel streamDidStartFor:streamedApp];
+    [self.launcherPanel streamDidStartFor:streamedApp];
     [self.hostsVC streamDidStart];
     [self.launcherPanel launchDidStartFor:streamedApp];
     streamVC.delegate = self;
@@ -220,7 +224,7 @@
     __block id closeObserver = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:window queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         [[NSNotificationCenter defaultCenter] removeObserver:closeObserver];
         closeObserver = nil;
-        [GameLauncherPanel streamDidEndFor:streamedApp];
+        [weakSelf.launcherPanel streamDidEndFor:streamedApp];
         [weakSelf.hostsVC streamDidEnd];
         [weakSelf.launcherPanel launchDidEnd];
         // The play time changed.
@@ -280,12 +284,17 @@
 #pragma mark - AppsViewControllerDelegate
 
 - (void)openApp:(TemporaryApp *)app {
-    if (self.isStreaming && app == self.runningApp) {
+    [self openApp:app restart:NO];
+}
+
+/// Restart: the app runs, but for another game, as Sunlight's app does after Sunlight queued a new game.
+- (void)openApp:(TemporaryApp *)app restart:(BOOL)restart {
+    if (!restart && self.isStreaming && app == self.runningApp) {
         // Already streaming: bring the stream back.
         [self.streamWindowController.window makeKeyAndOrderFront:nil];
         return;
     }
-    if (self.runningApp != nil && app != self.runningApp) {
+    if (self.runningApp != nil && (app != self.runningApp || restart)) {
         if (GameLauncherPanel.quitsRunningGameWithoutAsking || [self askWhetherToStopRunningApp:self.runningApp andStartNewApp:app]) {
             [self quitApp:self.runningApp completion:^(BOOL success) {
                 if (success) {
@@ -394,9 +403,10 @@
     return [GameLauncherPanel bigPictureAppIn:self.host.appList.allObjects];
 }
 
-/// The top bar buttons for the desktop and Steam Big Picture, which aren't games.
+/// The top bar buttons for the desktop and Steam Big Picture, which aren't games, and Sunlight's app,
+/// which starts the games of the host's Sunlight companion.
 - (void)updateSystemApps {
-    [self.launcherPanel setSystemAppsWithDesktop:[self desktopApp] bigPicture:[self bigPictureApp]];
+    [self.launcherPanel setSystemAppsWithDesktop:[self desktopApp] bigPicture:[self bigPictureApp] sunlight:[GameLauncherPanel sunlightAppIn:self.host.appList.allObjects]];
 }
 
 
@@ -442,8 +452,8 @@
 #pragma mark - Helpers
 
 - (BOOL)askWhetherToStopRunningApp:(TemporaryApp *)currentApp andStartNewApp:(TemporaryApp *)newApp {
-    NSString *current = [GameLauncherPanel displayNameFor:currentApp];
-    NSString *next = [GameLauncherPanel displayNameFor:newApp];
+    NSString *current = [self.launcherPanel runningGameNameFor:currentApp];
+    NSString *next = [self.launcherPanel launchingGameNameFor:newApp];
     NSAlert *alert = [[NSAlert alloc] init];
 
     alert.alertStyle = NSAlertStyleInformational;

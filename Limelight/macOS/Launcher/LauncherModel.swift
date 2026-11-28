@@ -2,11 +2,13 @@
 //  LauncherModel.swift
 //  Moonlight for macOS
 //
-//  State of the launcher: the host's games, the selected game, the screen shown, the panels open over it,
-//  and the artwork loaded from SteamGridDB. AppsViewController fills it through GameLauncherPanel.
+//  State of the launcher: the host's games merged with its Sunlight companion's library, the selected game,
+//  the screen shown, the panels open over it, and the artwork from Sunlight and SteamGridDB.
+//  AppsViewController fills it through GameLauncherPanel.
 //
 
 import AppKit
+import Combine
 import SwiftUI
 
 // MARK: - Images
@@ -32,9 +34,13 @@ enum LauncherImages {
 
 // MARK: - Games and hosts
 
-/// A game on the current host, as the launcher shows it.
+/// A game on the current host, as the launcher shows it: a Sunshine app, a game of the host's Sunlight
+/// companion, or both when they have the same name.
 struct LauncherGame: Identifiable, Equatable {
-    let app: TemporaryApp
+    /// The Sunshine app; nil for a game only Sunlight knows, which streams through Sunlight's app.
+    let app: TemporaryApp?
+    /// The game in Sunlight's library, with its install state and metadata.
+    let remote: SunlightGame?
     let id: String
     /// The custom name, or the host's name without a platform suffix.
     let name: String
@@ -42,25 +48,70 @@ struct LauncherGame: Identifiable, Equatable {
     let isPinned: Bool
     let isHidden: Bool
     let activity: GameActivity?
+    /// Where the play history of the game is kept.
+    let activityKey: String
 
-    init(app: TemporaryApp) {
+    init(app: TemporaryApp, remote: SunlightGame? = nil) {
         self.app = app
+        self.remote = remote
         id = app.id ?? String(UInt(bitPattern: ObjectIdentifier(app).hashValue))
         let title = GameTitle(app.name ?? "")
         self.title = title
         name = GameCustomizationStore.displayName(for: app) ?? title.displayName
         isPinned = app.pinned
         isHidden = app.hidden
-        activity = GameActivityStore.shared.activity(for: app)
+        activityKey = GameActivityStore.key(for: app)
+        activity = GameActivityStore.shared.activity(forKey: activityKey)
+    }
+
+    /// `sharedMarks`: the server keeps favorites and hidden games for every client; otherwise this Mac does.
+    init(remote: SunlightGame, hostID: String, sharedMarks: Bool) {
+        app = nil
+        self.remote = remote
+        id = Self.id(for: remote.key)
+        let title = GameTitle(remote.name)
+        self.title = title
+        name = GameCustomizationStore.customization(for: title).displayName ?? title.displayName
+        activityKey = SunlightGameFlags.key(hostID: hostID, game: remote.key)
+        isPinned = sharedMarks ? remote.favorite ?? false : SunlightGameFlags.isPinned(activityKey)
+        isHidden = sharedMarks ? remote.hidden ?? false : SunlightGameFlags.isHidden(activityKey)
+        activity = GameActivityStore.shared.activity(forKey: activityKey)
+    }
+
+    static func id(for key: SunlightGameKey) -> String {
+        "sunlight:\(key)"
     }
 
     static func == (lhs: LauncherGame, rhs: LauncherGame) -> Bool {
-        lhs.app === rhs.app && lhs.name == rhs.name && lhs.isPinned == rhs.isPinned
+        lhs.app === rhs.app && lhs.remote == rhs.remote && lhs.name == rhs.name && lhs.isPinned == rhs.isPinned
             && lhs.isHidden == rhs.isHidden && lhs.activity == rhs.activity
     }
 
+    /// From this Mac, or on the PC as Sunlight reports it.
     var lastPlayed: Date? {
-        activity?.lastPlayed
+        [activity?.lastPlayed, remote?.lastPlayed?.date].compactMap { $0 }.max()
+    }
+
+    var sunlightKey: SunlightGameKey? {
+        remote?.key
+    }
+
+    /// Sunshine apps are installed; Sunlight says for its games.
+    var isInstalled: Bool {
+        remote?.isInstalled ?? true
+    }
+
+    var hdrSupported: Bool {
+        app?.hdrSupported ?? false
+    }
+
+    var installPath: String? {
+        remote?.installDir?.nonEmpty ?? app?.installPath?.nonEmpty
+    }
+
+    /// Sunlight's categories and tags, for the library filter.
+    var labels: [String] {
+        (remote?.categories ?? []) + (remote?.tags ?? [])
     }
 }
 
@@ -168,7 +219,7 @@ enum LauncherPopover: Equatable {
 enum LauncherFilter: String, CaseIterable {
     case all
     case installed
-    /// Games the host could install; not available yet.
+    /// Games the host could install, from its Sunlight companion.
     case available
 }
 
@@ -180,10 +231,33 @@ enum LauncherPreferences {
     static let refreshMinutesKey = "launcherRefreshMinutes"
     static let quitRunningGameKey = "launcherQuitRunningGameWithoutAsking"
     static let defaultHostKey = "defaultHostUUID"
+    static let showsAvailableKey = "launcherShowsAvailableGames"
+    static func installLibraryKey(hostID: String) -> String {
+        "sunlightInstallLibrary.\(hostID)"
+    }
 
     enum Sort: String {
         case recent
         case name
+        /// Biggest first, with Sunlight's sizes on disk.
+        case size
+    }
+
+    /// Whether All lists the games Sunlight could install, after the installed ones.
+    static var showsAvailableGames: Bool {
+        UserDefaults.standard.object(forKey: showsAvailableKey) as? Bool ?? true
+    }
+
+    static let launchTimeoutKey = "sunlightLaunchTimeout"
+
+    /// How long Sunlight waits for the stream of a game it queued, in seconds.
+    static var launchTimeout: Int {
+        UserDefaults.standard.object(forKey: launchTimeoutKey) as? Int ?? 120
+    }
+
+    /// The library new games are installed into on the host, when Sunlight lets the Mac choose.
+    static func installLibrary(hostID: String) -> String? {
+        UserDefaults.standard.string(forKey: installLibraryKey(hostID: hostID))?.nonEmpty
     }
 
     static var sort: Sort {
@@ -198,22 +272,35 @@ enum LauncherPreferences {
 
 // MARK: - Artwork
 
-/// SteamGridDB artwork for one game, decoded for display.
+/// A game's artwork, decoded for display.
 struct LauncherArt {
+    /// The SteamGridDB match, for its release year and stores.
     var game: SteamGridDBGame?
     var hero: NSImage?
     var logo: NSImage?
+    /// The hero or the logo came from the host's Sunlight companion.
+    var fromSunlight = false
 }
 
-/// Covers and artwork loaded on demand. When the artwork changes, what's on screen stays until its replacement is loaded.
+/// Covers and artwork loaded on demand: Sunlight's artwork first, SteamGridDB for what it lacks, and the
+/// images chosen in the Customize sheet over both. When the artwork changes, what's on screen stays until
+/// its replacement is loaded.
 final class LauncherArtwork: ObservableObject {
     @Published private(set) var covers: [String: NSImage] = [:]
     @Published private(set) var arts: [String: LauncherArt] = [:]
-    /// The host's box art, used without a SteamGridDB cover.
+    /// The host's box art, used without another cover.
     @Published private(set) var hostCovers: [String: NSImage] = [:]
 
-    private var requestedCovers: [String: GameTitle] = [:]
-    private var requestedArts: [String: GameTitle] = [:]
+    /// Downloads one of Sunlight's images: from the companion, with its token, or a CDN.
+    var sunlightImages: ((String) async throws -> Data)?
+
+    private struct Source {
+        let title: GameTitle
+        let remote: SunlightArtwork?
+    }
+
+    private var requestedCovers: [String: Source] = [:]
+    private var requestedArts: [String: Source] = [:]
     private var artOrder: [String] = []
     private var generation = 0
     /// Heroes are large; only the most recently shown are kept.
@@ -227,12 +314,17 @@ final class LauncherArtwork: ObservableObject {
         covers[game.id] ?? hostCovers[game.id]
     }
 
+    private static func source(for game: LauncherGame) -> Source {
+        Source(title: game.title, remote: game.remote?.artwork)
+    }
+
     func requestCover(for game: LauncherGame) {
-        guard requestedCovers[game.id] == nil else {
+        let source = Self.source(for: game)
+        if let previous = requestedCovers[game.id], previous.remote == source.remote {
             return
         }
-        requestedCovers[game.id] = game.title
-        loadCover(id: game.id, title: game.title)
+        requestedCovers[game.id] = source
+        loadCover(id: game.id, source: source)
     }
 
     func requestArt(for game: LauncherGame) {
@@ -243,34 +335,77 @@ final class LauncherArtwork: ObservableObject {
             arts[dropped] = nil
             requestedArts[dropped] = nil
         }
-        guard requestedArts[game.id] == nil else {
+        let source = Self.source(for: game)
+        if let previous = requestedArts[game.id], previous.remote == source.remote {
             return
         }
-        requestedArts[game.id] = game.title
-        loadArt(id: game.id, title: game.title)
+        requestedArts[game.id] = source
+        loadArt(id: game.id, source: source)
     }
 
     /// After the SteamGridDB key, a game's match or its chosen images changed.
     func reload() {
         generation += 1
-        for (id, title) in requestedCovers {
-            loadCover(id: id, title: title)
+        for (id, source) in requestedCovers {
+            loadCover(id: id, source: source)
         }
-        for (id, title) in requestedArts {
-            loadArt(id: id, title: title)
+        for (id, source) in requestedArts {
+            loadArt(id: id, source: source)
         }
     }
 
-    private func loadCover(id: String, title: GameTitle) {
+    /// After Sunlight changed a game's artwork: images at the same URL are downloaded again.
+    func reload(_ game: LauncherGame) {
+        let urls = [game.remote?.artwork?.portrait, game.remote?.artwork?.hero, game.remote?.artwork?.logo].compactMap { $0 }
+        let id = game.id
+        let source = Self.source(for: game)
+        Task {
+            await SunlightImageCache.shared.remove(urls)
+            await MainActor.run {
+                if self.requestedCovers[id] != nil {
+                    self.requestedCovers[id] = source
+                    self.loadCover(id: id, source: source)
+                }
+                if self.requestedArts[id] != nil {
+                    self.requestedArts[id] = source
+                    self.loadArt(id: id, source: source)
+                }
+            }
+        }
+    }
+
+    /// The Sunlight URL to use for a kind of image, unless one was chosen in the Customize sheet.
+    private func remoteURL(_ url: String?, kind: SteamGridDBArtKind, title: GameTitle) -> String? {
+        guard let url = url?.nonEmpty, sunlightImages != nil else { return nil }
+        return GameCustomizationStore.customization(for: title).images[kind.rawValue] == nil ? url : nil
+    }
+
+    /// One of Sunlight's images on disk, such as a screenshot.
+    func sunlightFile(_ url: String) async -> URL? {
+        await remoteFile(url)
+    }
+
+    private func remoteFile(_ url: String?) async -> URL? {
+        guard let url, let load = sunlightImages else { return nil }
+        return await SunlightImageCache.shared.file(for: url, load: load)
+    }
+
+    private func loadCover(id: String, source: Source) {
         let generation = generation
-        guard SteamGridDBKey.isSet, !title.isSystemApp else {
+        let title = source.title
+        let remote = remoteURL(source.remote?.portrait, kind: .grid, title: title)
+        let usesSteamGridDB = SteamGridDBKey.isSet && !title.isSystemApp
+        guard remote != nil || usesSteamGridDB else {
             covers[id] = nil
             return
         }
         Task {
-            let artwork = await SteamGridDBService.shared.artwork(for: title, kinds: [.grid])
-            let image = await Task.detached(priority: .utility) {
-                artwork?.grid.flatMap { LauncherImages.load($0, maxPixels: 640) }
+            var file = await remoteFile(remote)
+            if file == nil, usesSteamGridDB {
+                file = await SteamGridDBService.shared.artwork(for: title, kinds: [.grid])?.grid
+            }
+            let image = await Task.detached(priority: .utility) { [file] in
+                file.flatMap { LauncherImages.load($0, maxPixels: 640) }
             }.value
             await MainActor.run {
                 // A load started before the artwork changed would bring back the previous cover.
@@ -282,22 +417,36 @@ final class LauncherArtwork: ObservableObject {
         }
     }
 
-    private func loadArt(id: String, title: GameTitle) {
+    private func loadArt(id: String, source: Source) {
         let generation = generation
-        guard SteamGridDBKey.isSet, !title.isSystemApp else {
+        let title = source.title
+        let remoteHero = remoteURL(source.remote?.hero, kind: .hero, title: title)
+        let remoteLogo = remoteURL(source.remote?.logo, kind: .logo, title: title)
+        let usesSteamGridDB = SteamGridDBKey.isSet && !title.isSystemApp
+        guard remoteHero != nil || remoteLogo != nil || usesSteamGridDB else {
             arts[id] = LauncherArt()
             return
         }
         Task {
-            let artwork = await SteamGridDBService.shared.artwork(for: title, kinds: [.hero, .logo])
-            let images = await Task.detached(priority: .userInitiated) { () -> (NSImage?, NSImage?) in
-                (artwork?.hero.flatMap { LauncherImages.load($0, maxPixels: 2560) },
-                 artwork?.logo.flatMap { LauncherImages.load($0, maxPixels: 1000) })
+            var heroFile = await remoteFile(remoteHero)
+            var logoFile = await remoteFile(remoteLogo)
+            let fromSunlight = heroFile != nil || logoFile != nil
+            var game: SteamGridDBGame?
+            if usesSteamGridDB, heroFile == nil || logoFile == nil {
+                let kinds = [heroFile == nil ? SteamGridDBArtKind.hero : nil, logoFile == nil ? .logo : nil].compactMap { $0 }
+                let artwork = await SteamGridDBService.shared.artwork(for: title, kinds: kinds)
+                game = artwork?.game
+                heroFile = heroFile ?? artwork?.hero
+                logoFile = logoFile ?? artwork?.logo
+            }
+            let images = await Task.detached(priority: .userInitiated) { [heroFile, logoFile] () -> (NSImage?, NSImage?) in
+                (heroFile.flatMap { LauncherImages.load($0, maxPixels: 2560) },
+                 logoFile.flatMap { LauncherImages.load($0, maxPixels: 1000) })
             }.value
-            await MainActor.run {
+            await MainActor.run { [game] in
                 guard generation == self.generation, self.requestedArts[id] != nil else { return }
                 withAnimation(.easeOut(duration: 0.35)) {
-                    self.arts[id] = LauncherArt(game: artwork?.game, hero: images.0, logo: images.1)
+                    self.arts[id] = LauncherArt(game: game, hero: images.0, logo: images.1, fromSunlight: fromSunlight)
                 }
             }
         }
@@ -308,19 +457,25 @@ final class LauncherArtwork: ObservableObject {
 
 final class GameLauncherModel: ObservableObject {
     let artwork = LauncherArtwork()
+    /// The host's Sunlight companion, when it has one.
+    let companion = SunlightCompanion()
 
     // The host's games.
     @Published private(set) var games: [LauncherGame] = []
+    /// The Sunshine app running on the host.
     @Published var runningID: String?
     @Published var selectedID: String?
     @Published var screen: LauncherScreen = .library
     @Published var filter: LauncherFilter = .all
+    /// A category or tag from Sunlight that the library is narrowed to.
+    @Published var labelFilter: String?
     /// When the game list was last fetched from the host.
     @Published var syncDate: Date?
 
     // The host.
     /// Nil before a host is chosen.
     @Published var hostName: String?
+    @Published var hostID: String?
     @Published var hostAddress: String?
     @Published var hostOnline = false
     @Published var hostCanWake = false
@@ -330,6 +485,10 @@ final class GameLauncherModel: ObservableObject {
     @Published var status: LauncherStatus?
     @Published var desktopApp: TemporaryApp?
     @Published var bigPictureApp: TemporaryApp?
+    /// The generic Sunshine app that starts the game queued in Sunlight.
+    @Published var sunlightApp: TemporaryApp?
+    /// The Sunlight game a stream from this Mac is for, while it starts and runs.
+    @Published var sunlightStreamGameID: String?
 
     // Panels over the launcher.
     @Published var popover: LauncherPopover?
@@ -342,9 +501,15 @@ final class GameLauncherModel: ObservableObject {
     @Published var searchFocusRequest = 0
     /// The game whose name and artwork are being customized.
     @Published var customizing: CustomizeTarget?
+    /// The pairing panel with Sunlight's PIN.
+    @Published var pairingOpen = false
+    /// The screenshot shown over the game page.
+    @Published var lightbox: String?
 
     // Actions, performed by AppsViewController and HostsViewController.
     var onPlay: ((TemporaryApp) -> Void)?
+    /// Streams Sunlight's app; true when it must be restarted for another game.
+    var onPlaySunlight: ((TemporaryApp, Bool) -> Void)?
     var onQuit: ((TemporaryApp) -> Void)?
     var onTogglePin: ((TemporaryApp) -> Void)?
     var onToggleHidden: ((TemporaryApp) -> Void)?
@@ -358,6 +523,27 @@ final class GameLauncherModel: ObservableObject {
     var onCancelLaunch: (() -> Void)?
 
     private var toastTask: Task<Void, Never>?
+    private var hostApps: [TemporaryApp] = []
+    private var cancellables: Set<AnyCancellable> = []
+
+    init() {
+        artwork.sunlightImages = { [weak companion] url in
+            guard let companion else { throw SunlightError.transport("") }
+            return try await companion.imageData(url)
+        }
+        companion.$games.combineLatest(companion.$status)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _, _ in self?.rebuild() }
+            .store(in: &cancellables)
+        // Sessions, pairing and providers change what the views show.
+        companion.objectWillChange
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+        companion.onArtworkChange = { [weak self] key in
+            guard let self, let game = self.games.first(where: { $0.sunlightKey == key }) else { return }
+            self.artwork.reload(game)
+        }
+    }
 
     var hasKey: Bool {
         SteamGridDBKey.isSet
@@ -368,25 +554,78 @@ final class GameLauncherModel: ObservableObject {
         hostName ?? String(localized: "the host")
     }
 
+    /// Whether the library shows Sunlight's games.
+    var hasCompanion: Bool {
+        companion.isPaired && !companion.games.isEmpty
+    }
+
     // MARK: Games
 
     func setGames(_ apps: [TemporaryApp]) {
-        var list = apps.map(LauncherGame.init(app:))
+        hostApps = apps
+        rebuild()
+    }
+
+    /// Merges the host's Sunshine apps with Sunlight's games: a Sunlight game with the name of a Sunshine app
+    /// completes it; the others are added, installed or not. Sunlight's own app isn't a game.
+    func rebuild() {
+        let remoteGames = companion.isPaired ? companion.games : []
+        var apps = hostApps
+        if !remoteGames.isEmpty, let sunlightApp {
+            apps.removeAll { $0 === sunlightApp }
+        }
+        var byName: [String: [SunlightGame]] = [:]
+        for game in remoteGames {
+            byName[SteamGridDBService.normalize(GameTitle(game.name).displayName), default: []].append(game)
+        }
+        var used = Set<SunlightGameKey>()
+        var list: [LauncherGame] = apps.map { app in
+            let name = SteamGridDBService.normalize(GameTitle(app.name ?? "").displayName)
+            // An installed match first: the Sunshine app starts the installed copy.
+            let candidates = (byName[name] ?? []).filter { !used.contains($0.key) }
+            if let match = candidates.first(where: \.isInstalled) ?? candidates.first {
+                used.insert(match.key)
+                return LauncherGame(app: app, remote: match)
+            }
+            return LauncherGame(app: app)
+        }
+        if let hostID {
+            let sharedMarks = companion.has("marks")
+            for remote in remoteGames where !used.contains(remote.key) {
+                // Tools and games owned elsewhere aren't playable here.
+                guard remote.isInstalled || remote.owned != false else { continue }
+                let game = LauncherGame(remote: remote, hostID: hostID, sharedMarks: sharedMarks)
+                if game.isHidden && !showsHiddenGames {
+                    continue
+                }
+                list.append(game)
+            }
+        }
         let sort = LauncherPreferences.sort
         list.sort { a, b in
             if a.isPinned != b.isPinned {
                 return a.isPinned
             }
+            if a.isInstalled != b.isInstalled {
+                return a.isInstalled
+            }
             if sort == .recent, a.lastPlayed != b.lastPlayed {
                 return (a.lastPlayed ?? .distantPast) > (b.lastPlayed ?? .distantPast)
+            }
+            if sort == .size, a.remote?.sizeOnDisk != b.remote?.sizeOnDisk {
+                return (a.remote?.sizeOnDisk ?? -1) > (b.remote?.sizeOnDisk ?? -1)
             }
             return a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
         if list != games {
             games = list
         }
-        if selectedID == nil || !list.contains(where: { $0.id == selectedID }) {
-            selectedID = (runningID.flatMap { id in list.first { $0.id == id } } ?? list.first)?.id
+        if let labelFilter, !list.contains(where: { $0.labels.contains(labelFilter) }) {
+            self.labelFilter = nil
+        }
+        let shelf = shelfGames
+        if selectedID == nil || !shelf.contains(where: { $0.id == selectedID }) {
+            selectedID = (runningGameID.flatMap { id in shelf.first { $0.id == id } } ?? shelf.first)?.id
         }
         if case .detail(let id) = screen, !list.contains(where: { $0.id == id }) {
             screen = .library
@@ -395,7 +634,7 @@ final class GameLauncherModel: ObservableObject {
 
     /// After the sort order or a game's name changed.
     func resort() {
-        setGames(games.map(\.app))
+        rebuild()
     }
 
     func game(_ id: String?) -> LauncherGame? {
@@ -404,16 +643,61 @@ final class GameLauncherModel: ObservableObject {
     }
 
     var selectedGame: LauncherGame? {
-        game(selectedID) ?? games.first
+        game(selectedID) ?? shelfGames.first
+    }
+
+    /// The game running on the host: the Sunshine app, or the game Sunlight's app started.
+    var runningGameID: String? {
+        guard let runningID, runningID != "0" else {
+            // Sunlight may run a game started by another device without a stream from here.
+            return companion.activeSession.flatMap { session in games.first { $0.sunlightKey == session.key } }?.id
+        }
+        if let sunlightApp, runningID == sunlightApp.id {
+            if let session = companion.activeSession, let game = games.first(where: { $0.sunlightKey == session.key }) {
+                return game.id
+            }
+            return sunlightStreamGameID
+        }
+        return runningID
     }
 
     var runningGame: LauncherGame? {
-        game(runningID)
+        game(runningGameID)
+    }
+
+    /// Games of the library after the category or tag filter.
+    var libraryGames: [LauncherGame] {
+        guard let labelFilter else { return games }
+        return games.filter { $0.labels.contains(labelFilter) }
+    }
+
+    var installedGames: [LauncherGame] {
+        libraryGames.filter(\.isInstalled)
+    }
+
+    /// Games Sunlight could install.
+    var availableGames: [LauncherGame] {
+        libraryGames.filter { !$0.isInstalled }
     }
 
     /// Games on the shelf for the current filter.
     var shelfGames: [LauncherGame] {
-        filter == .available ? [] : games
+        switch filter {
+        case .all: return LauncherPreferences.showsAvailableGames ? libraryGames : libraryGames.filter { $0.isInstalled || isBusy($0) }
+        case .installed: return installedGames
+        case .available: return availableGames
+        }
+    }
+
+    /// Sunlight's categories and tags of the games, most used first.
+    var labels: [String] {
+        var counts: [String: Int] = [:]
+        for game in games {
+            for label in Set(game.labels) {
+                counts[label, default: 0] += 1
+            }
+        }
+        return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map(\.key)
     }
 
     var detailGame: LauncherGame? {
@@ -424,7 +708,36 @@ final class GameLauncherModel: ObservableObject {
     }
 
     func isRunning(_ game: LauncherGame) -> Bool {
-        game.id == runningID
+        game.id == runningGameID
+    }
+
+    // MARK: Install state
+
+    func download(for game: LauncherGame) -> SunlightDownload? {
+        game.sunlightKey.flatMap { companion.downloads[$0] }
+    }
+
+    /// The install state, with the live downloads over the library's.
+    func installState(of game: LauncherGame) -> SunlightInstallState {
+        guard let remote = game.remote else { return .installed }
+        return download(for: game)?.installState ?? remote.installState
+    }
+
+    func isBusy(_ game: LauncherGame) -> Bool {
+        installState(of: game).isBusy
+    }
+
+    func can(_ capability: String, _ game: LauncherGame) -> Bool {
+        guard let key = game.sunlightKey, companion.isConnected else { return false }
+        return companion.can(capability, key)
+    }
+
+    /// Whether Play can start the game: a Sunshine app, or an installed Sunlight game it can launch.
+    func canPlay(_ game: LauncherGame) -> Bool {
+        if game.app != nil {
+            return game.isInstalled || game.remote == nil
+        }
+        return game.isInstalled && sunlightApp != nil && can("launch", game)
     }
 
     // MARK: Navigation
@@ -437,6 +750,9 @@ final class GameLauncherModel: ObservableObject {
     func openDetail(_ game: LauncherGame) {
         closePanels()
         selectedID = game.id
+        if let key = game.sunlightKey {
+            companion.loadDetails(key)
+        }
         withAnimation(.easeOut(duration: 0.25)) {
             screen = .detail(game.id)
         }
@@ -444,6 +760,7 @@ final class GameLauncherModel: ObservableObject {
 
     func backToLibrary() {
         closePanels()
+        lightbox = nil
         withAnimation(.easeOut(duration: 0.25)) {
             screen = .library
         }
@@ -487,8 +804,16 @@ final class GameLauncherModel: ObservableObject {
     /// Escape: closes the topmost panel, or goes back to the library.
     @discardableResult
     func cancel() -> Bool {
+        if lightbox != nil {
+            lightbox = nil
+            return true
+        }
         if heroMenuOpen || popover != nil {
             closePanels()
+            return true
+        }
+        if pairingOpen {
+            closePairing()
             return true
         }
         if settingsOpen {
@@ -504,28 +829,232 @@ final class GameLauncherModel: ObservableObject {
 
     // MARK: Actions
 
+    /// Streams the game. A Sunlight game is queued in Sunlight first, then Sunlight's app is streamed;
+    /// a game that isn't installed is installed instead.
     func play(_ game: LauncherGame) {
         closePanels()
-        onPlay?(game.app)
+        if let app = game.app, game.isInstalled || game.remote == nil {
+            onPlay?(app)
+            return
+        }
+        guard game.remote != nil else { return }
+        guard game.isInstalled else {
+            if !isBusy(game) {
+                install(game)
+            }
+            return
+        }
+        if isRunning(game), let sunlightApp, runningID == sunlightApp.id {
+            // Already running through Sunlight's app: resume the stream.
+            onPlay?(sunlightApp)
+            return
+        }
+        launchWithSunlight(game)
     }
 
+    private func launchWithSunlight(_ game: LauncherGame) {
+        guard let key = game.sunlightKey else { return }
+        guard sunlightApp != nil else {
+            showToast(String(localized: "Add an app named “Sunlight” in Sunshine, running “sunlight launch”, to start Sunlight's games."))
+            return
+        }
+        Task {
+            do {
+                let appName = try await companion.launch(key, timeout: LauncherPreferences.launchTimeout)
+                await MainActor.run {
+                    let app = self.hostApps.first { ($0.name ?? "").caseInsensitiveCompare(appName) == .orderedSame } ?? self.sunlightApp
+                    guard let app else { return }
+                    // Sunlight's app already runs another game: it's quit, and started again for this one.
+                    let restart = self.runningID != nil && self.runningID == app.id && self.runningGameID != game.id
+                    self.sunlightStreamGameID = game.id
+                    self.onPlaySunlight?(app, restart)
+                }
+            } catch {
+                await MainActor.run {
+                    self.showToast(String(localized: "Couldn't start \(game.name): \(error.localizedDescription)"))
+                }
+            }
+        }
+    }
+
+    /// Stops the game: Sunlight's app is quit through Sunshine, or Sunlight stops a game started elsewhere.
     func quit(_ game: LauncherGame) {
         closePanels()
-        onQuit?(game.app)
+        if let sunlightApp, runningID == sunlightApp.id, isRunning(game), game.app == nil {
+            onQuit?(sunlightApp)
+        } else if let key = game.sunlightKey, companion.activeSession(for: key) != nil, can("stop", game) {
+            perform(String(localized: "Couldn't stop \(game.name)")) {
+                try await self.companion.stop(key)
+            } done: {
+                self.showToast(String(localized: "\(game.name) was closed on \(self.hostLabel)"))
+            }
+        } else if let app = game.app {
+            onQuit?(app)
+        }
+    }
+
+    func install(_ game: LauncherGame) {
+        guard let key = game.sunlightKey else { return }
+        closePanels()
+        let library = hostID.flatMap { LauncherPreferences.installLibrary(hostID: $0) }
+        // A folder of the game's store, still listed by Sunlight.
+        let chosenLibrary = can("install_library", game) && companion.libraries.contains { $0.path == library && $0.provider == key.provider } ? library : nil
+        perform(String(localized: "Couldn't install \(game.name)")) {
+            try await self.companion.install(key, library: chosenLibrary)
+        } done: {
+            self.showToast(String(localized: "Installing \(game.name) on \(self.hostLabel)"))
+        }
+    }
+
+    func cancelInstall(_ game: LauncherGame) {
+        guard let key = game.sunlightKey else { return }
+        Task {
+            do {
+                try await companion.cancelInstall(key)
+            } catch {
+                await MainActor.run {
+                    if (error as? SunlightError)?.code == "busy" {
+                        // Steam can only cancel the update of an installed game by uninstalling it.
+                        self.showToast(String(localized: "Cancelling this update would uninstall \(game.name). Pause or cancel it on the PC."))
+                    } else {
+                        self.showToast(String(localized: "Couldn't cancel the installation of \(game.name): \(error.localizedDescription)"))
+                    }
+                }
+            }
+        }
+    }
+
+    /// The launch panel's Cancel: closes the stream, and drops the game queued in Sunlight.
+    func cancelLaunch() {
+        if let id = launch?.gameID, let key = game(id)?.sunlightKey, id == sunlightStreamGameID {
+            companion.cancelLaunch(key)
+        }
+        onCancelLaunch?()
+    }
+
+    func pauseOrResume(_ game: LauncherGame) {
+        guard let key = game.sunlightKey else { return }
+        let paused = installState(of: game) == .paused
+        perform(String(localized: "Couldn't change the download of \(game.name)")) {
+            if paused {
+                try await self.companion.resume(key)
+            } else {
+                try await self.companion.pause(key)
+            }
+        }
+    }
+
+    func update(_ game: LauncherGame) {
+        guard let key = game.sunlightKey else { return }
+        perform(String(localized: "Couldn't update \(game.name)")) {
+            try await self.companion.update(key)
+        } done: {
+            self.showToast(String(localized: "Updating \(game.name) on \(self.hostLabel)"))
+        }
+    }
+
+    /// Asks first: the game's files are deleted on the host.
+    func uninstall(_ game: LauncherGame) {
+        guard let key = game.sunlightKey else { return }
+        closePanels()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Uninstall \(game.name) from \(hostLabel)?")
+        alert.informativeText = String(localized: "Its files are deleted from the PC. The store may ask for a confirmation on the PC.")
+        alert.addButton(withTitle: String(localized: "Uninstall"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        perform(String(localized: "Couldn't uninstall \(game.name)")) {
+            try await self.companion.uninstall(key)
+        } done: {
+            self.showToast(String(localized: "Uninstalling \(game.name) from \(self.hostLabel)"))
+        }
+    }
+
+    private func perform(_ failure: String, _ action: @escaping () async throws -> Void, done: (() -> Void)? = nil) {
+        Task {
+            do {
+                try await action()
+                await MainActor.run { done?() }
+            } catch {
+                await MainActor.run {
+                    self.showToast("\(failure): \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    /// Pins a Sunshine app on this Mac; a Sunlight game becomes a favorite on the PC when Sunlight keeps them.
+    func togglePin(_ game: LauncherGame) {
+        if let app = game.app {
+            onTogglePin?(app)
+        } else if let key = game.sunlightKey, companion.has("marks") {
+            perform(String(localized: "Couldn't change \(game.name)")) {
+                try await self.companion.setMark(favorite: !game.isPinned, key)
+            }
+        } else {
+            SunlightGameFlags.setPinned(!game.isPinned, game.activityKey)
+            rebuild()
+        }
+    }
+
+    func toggleHidden(_ game: LauncherGame) {
+        if let app = game.app {
+            onToggleHidden?(app)
+            return
+        }
+        if let key = game.sunlightKey, companion.has("marks") {
+            perform(String(localized: "Couldn't change \(game.name)")) {
+                try await self.companion.setMark(hidden: !game.isHidden, key)
+            }
+        } else {
+            SunlightGameFlags.setHidden(!game.isHidden, game.activityKey)
+            rebuild()
+        }
+        if !game.isHidden && !showsHiddenGames {
+            showToast(String(localized: "\(game.name) is hidden. Show hidden games in the launcher's Settings › Library."))
+        }
     }
 
     func customize(_ game: LauncherGame) {
         closePanels()
-        customizing = CustomizeTarget(app: game.app, title: game.title)
+        customizing = CustomizeTarget(title: game.title)
     }
 
     func refreshArtwork(_ game: LauncherGame) {
         closePanels()
         let title = game.title
-        Task {
-            await SteamGridDBService.shared.refresh(title)
+        if game.remote?.artwork?.isEmpty == false {
+            artwork.reload(game)
+            if let key = game.sunlightKey {
+                companion.refreshGame(key)
+            }
         }
-        showToast(String(localized: "Reloading the artwork of \(game.name) from SteamGridDB"))
+        if hasKey {
+            Task {
+                await SteamGridDBService.shared.refresh(title)
+            }
+        }
+        showToast(String(localized: "Reloading the artwork of \(game.name)"))
+    }
+
+    // MARK: Sunlight pairing
+
+    func openPairing() {
+        closePanels()
+        settingsOpen = false
+        pairingOpen = true
+        if !companion.pairing.isActive {
+            companion.startPairing()
+        }
+    }
+
+    func closePairing() {
+        if companion.pairing.isActive {
+            companion.cancelPairing()
+        }
+        companion.dismissPairing()
+        pairingOpen = false
     }
 
     func showToast(_ message: String) {

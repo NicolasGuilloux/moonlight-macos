@@ -45,7 +45,12 @@ struct LauncherTopBar: View {
             }
 
             if model.screen == .library, model.status == nil, width >= 900 {
-                FilterControl(model: model)
+                HStack(spacing: 8) {
+                    FilterControl(model: model)
+                    if model.hasCompanion, !model.labels.isEmpty, width >= 1100 {
+                        LabelFilterMenu(model: model)
+                    }
+                }
             }
         }
         .padding(.leading, Self.windowButtonsWidth)
@@ -115,7 +120,7 @@ private struct MachineButton: View {
     }
 }
 
-/// All, Installed and Available games. Available, the games the host could install, isn't there yet.
+/// All, Installed and Available games. Available, the games the host could install, needs Sunlight on the host.
 private struct FilterControl: View {
     @ObservedObject var model: GameLauncherModel
 
@@ -124,7 +129,9 @@ private struct FilterControl: View {
             segment(.all, title: String(localized: "All"))
             segment(.installed, title: String(localized: "Installed"))
             segment(.available, title: String(localized: "Available"))
-                .comingSoon()
+                .disabled(!model.hasCompanion && model.companion.status != .found)
+                .opacity(model.hasCompanion || model.companion.status == .found ? 1 : 0.4)
+                .help(model.hasCompanion ? Text("Games you can install on \(model.hostLabel)") : Text("Needs Sunlight on \(model.hostLabel)"))
         }
         .padding(1)
         .glass(Capsule(), fill: 0.10)
@@ -156,7 +163,7 @@ private struct SystemAppButton: View {
     let symbol: String
 
     var body: some View {
-        let running = model.runningID != nil && model.runningID == app.id
+        let running = model.runningID != nil && model.runningID == app.id && model.runningGameID == app.id
         Button {
             model.closePanels()
             model.onPlay?(app)
@@ -204,9 +211,17 @@ struct GameMenuItems: View {
 
     var body: some View {
         let running = model.isRunning(game)
+        let state = model.installState(of: game)
         if includesPlay {
-            Button(running ? String(localized: "Resume") : String(localized: "Play")) {
-                model.play(game)
+            if game.isInstalled {
+                Button(running ? String(localized: "Resume") : String(localized: "Play")) {
+                    model.play(game)
+                }
+            } else if !state.isBusy {
+                Button(String(localized: "Install on \(model.hostLabel)")) {
+                    model.install(game)
+                }
+                .disabled(!model.can("install", game))
             }
         }
         if includesDetails {
@@ -218,27 +233,44 @@ struct GameMenuItems: View {
             Divider()
         }
         Button(game.isPinned ? String(localized: "Unpin") : String(localized: "Pin")) {
-            model.onTogglePin?(game.app)
+            model.togglePin(game)
         }
         Button(String(localized: "Reload Artwork")) {
             model.refreshArtwork(game)
         }
-        .disabled(!model.hasKey || game.title.isSystemApp)
+        .disabled((!model.hasKey || game.title.isSystemApp) && game.remote?.artwork?.isEmpty != false)
         Button(String(localized: "Customize…")) {
             model.customize(game)
         }
         Divider()
         Button(game.isHidden ? String(localized: "Show Game") : String(localized: "Hide Game")) {
-            model.onToggleHidden?(game.app)
+            model.toggleHidden(game)
         }
         if running {
             Button(String(localized: "Quit Game")) {
                 model.quit(game)
             }
         }
-        // Uninstalling needs an agent on the host; not available yet.
-        Button(String(localized: "Uninstall from \(model.hostLabel)… (Coming Soon)")) {}
-            .disabled(true)
+        if state.isBusy, state != .uninstalling, model.can("cancel", game) {
+            Button(String(localized: "Cancel the Installation")) {
+                model.cancelInstall(game)
+            }
+        }
+        if state == .updateRequired, model.can("update", game) {
+            Button(String(localized: "Update on \(model.hostLabel)")) {
+                model.update(game)
+            }
+        }
+        if game.remote == nil {
+            // Uninstalling needs Sunlight on the host, and a Sunlight game.
+            Button(String(localized: "Uninstall from \(model.hostLabel)…")) {}
+                .disabled(true)
+        } else if game.isInstalled {
+            Button(String(localized: "Uninstall from \(model.hostLabel)…")) {
+                model.uninstall(game)
+            }
+            .disabled(!model.can("install", game) || state.isBusy || running)
+        }
     }
 }
 
@@ -305,8 +337,8 @@ struct LibraryHeroScreen: View {
             .frame(width: size.width, height: artHeight)
             .allowsHitTesting(false)
 
-            if let game, artwork.arts[game.id]?.hero != nil {
-                Text("Artwork · SteamGridDB")
+            if let game, let art = artwork.arts[game.id], art.hero != nil {
+                Text(art.fromSunlight ? "Artwork · Sunlight" : "Artwork · SteamGridDB")
                     .font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.6))
                     .frame(width: size.width - 24, alignment: .trailing)
@@ -361,24 +393,8 @@ private struct HeroDetails: View {
                 .foregroundColor(.white.opacity(0.82))
                 .padding(.top, 12)
 
-            HStack(spacing: 10) {
-                if running {
-                    RunningChip(text: String(localized: "Running on \(model.hostLabel)"), height: 32)
-                    PrimaryButton(title: String(localized: "Resume")) {
-                        model.play(game)
-                    }
-                    GlassButton(title: String(localized: "Stop")) {
-                        model.quit(game)
-                    }
-                } else {
-                    PrimaryButton(title: String(localized: "Play")) {
-                        model.play(game)
-                    }
-                    .help(Text("Start streaming this game"))
-                }
-                GameMoreButton(model: model, game: game)
-            }
-            .padding(.top, 18)
+            GameActionButtons(model: model, downloads: model.companion.downloads, game: game)
+                .padding(.top, 18)
 
             if !model.hasKey && !game.title.isSystemApp && !compact {
                 Text("Add a SteamGridDB API key in the launcher's Settings › Artwork to show game artwork.")
@@ -393,15 +409,23 @@ private struct HeroDetails: View {
         if running {
             return String(localized: "Running on \(model.hostLabel)")
         }
-        guard let activity = game.activity, activity.sessions > 0, let last = activity.lastPlayed else {
-            return String(localized: "Never played from this Mac")
+        if !game.isInstalled {
+            if let size = game.remote?.sizeOnDisk, size > 0 {
+                return String(localized: "Not installed on \(model.hostLabel) · \(SunlightFormat.bytes(size))")
+            }
+            return String(localized: "Not installed on \(model.hostLabel)")
         }
-        return String(localized: "Last session: \(LauncherFormat.relativeDate(last)) · \(LauncherFormat.playTime(activity.totalSeconds)) played")
+        let onPC = LauncherFormat.hostPlayTime(game.remote)
+        guard let activity = game.activity, activity.sessions > 0, let last = activity.lastPlayed else {
+            return [String(localized: "Never played from this Mac"), onPC].compactMap { $0 }.joined(separator: " · ")
+        }
+        return [String(localized: "Last session: \(LauncherFormat.relativeDate(last)) · \(LauncherFormat.playTime(activity.totalSeconds)) played"), onPC]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 }
 
 enum LauncherChips {
-    /// Release year, platform and HDR.
+    /// Release year, platform, Sunlight's first category and HDR.
     static func forGame(_ game: LauncherGame, art: LauncherArt?) -> [String] {
         var chips: [String] = []
         if let year = art?.game?.releaseYear {
@@ -412,7 +436,10 @@ enum LauncherChips {
         } else if game.title.isSystemApp {
             chips.append(String(localized: "Desktop"))
         }
-        if game.app.hdrSupported {
+        if let category = game.remote?.categories?.first {
+            chips.append(category)
+        }
+        if game.hdrSupported {
             chips.append("HDR")
         }
         return chips
@@ -462,6 +489,11 @@ private struct ShelfTile: View {
         VStack(spacing: 10) {
             CoverArt(game: game, artwork: artwork, cornerRadius: 12)
                 .frame(width: 96, height: 144)
+                .notInstalledStyle(game)
+                .overlay(alignment: .bottom) {
+                    CoverStateOverlay(model: model, downloads: model.companion.downloads, game: game)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
                 .overlay(alignment: .topLeading) {
                     if model.isRunning(game) {
                         RunningDot(size: 9)
@@ -532,7 +564,9 @@ struct LibraryPlayingScreen: View {
                         installedSection
                     }
 
-                    AvailableSection(hostName: model.hostLabel)
+                    if model.filter != .installed {
+                        AvailableSection(model: model, artwork: artwork, width: size.width - 80)
+                    }
                 }
                 .padding(.top, 70)
                 .padding(.horizontal, 40)
@@ -547,12 +581,13 @@ struct LibraryPlayingScreen: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Installed")
                     .font(.system(size: 20, weight: .bold))
-                Text(model.games.count == 1 ? String(localized: "1 game · ready to play") : String(localized: "\(model.games.count) games · ready to play"))
+                let count = model.installedGames.count
+                Text(count == 1 ? String(localized: "1 game · ready to play") : String(localized: "\(count) games · ready to play"))
                     .font(.system(size: 13))
                     .foregroundColor(.white.opacity(0.62))
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: columns), alignment: .leading, spacing: 18) {
-                ForEach(model.games) { game in
+                ForEach(model.installedGames) { game in
                     GridTile(model: model, artwork: artwork, game: game)
                 }
             }
@@ -600,8 +635,8 @@ private struct RunningBanner: View {
             }
             .padding(.leading, 36)
 
-            if artwork.arts[game.id]?.hero != nil {
-                Text("Artwork · SteamGridDB")
+            if let art = artwork.arts[game.id], art.hero != nil {
+                Text(art.fromSunlight ? "Artwork · Sunlight" : "Artwork · SteamGridDB")
                     .font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.75))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -617,7 +652,7 @@ private struct RunningBanner: View {
 
     /// "Started 12 min ago", when the stream was started from this Mac.
     private var subtitle: String? {
-        guard let start = GameActivityStore.shared.sessionStart(for: game.app) else {
+        guard let start = GameActivityStore.shared.sessionStart(forKey: game.activityKey) else {
             return game.title.platform
         }
         let minutes = Int(Date().timeIntervalSince(start) / 60)
@@ -635,6 +670,10 @@ private struct GridTile: View {
         VStack(alignment: .leading, spacing: 8) {
             CoverArt(game: game, artwork: artwork, cornerRadius: 20, titleSize: 20)
                 .aspectRatio(2 / 3, contentMode: .fit)
+                .overlay(alignment: .bottom) {
+                    CoverStateOverlay(model: model, downloads: model.companion.downloads, game: game)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                }
                 .overlay(alignment: .topLeading) {
                     if model.isRunning(game) {
                         Text("Running")
@@ -663,40 +702,5 @@ private struct GridTile: View {
         .contextMenu {
             GameMenuItems(model: model, game: game)
         }
-    }
-}
-
-/// Games the host could install: not available yet, so shown greyed with placeholders.
-struct AvailableSection: View {
-    let hostName: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Available to Install")
-                    .font(.system(size: 20, weight: .bold))
-                SoonBadge()
-            }
-            Text("Installing games from \(hostName)'s library, in the background, will come in a future version.")
-                .font(.system(size: 13))
-                .foregroundColor(.white.opacity(0.62))
-            HStack(spacing: 16) {
-                ForEach(0..<3) { _ in
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.04)))
-                        .frame(height: 124)
-                        .overlay(alignment: .bottomTrailing) {
-                            Label(String(localized: "Install"), systemImage: "arrow.down.to.line")
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .padding(.horizontal, 11)
-                                .frame(height: 30)
-                                .glass(Capsule(), fill: 0.12, border: 0.2)
-                                .padding(8)
-                        }
-                }
-            }
-        }
-        .comingSoon()
     }
 }

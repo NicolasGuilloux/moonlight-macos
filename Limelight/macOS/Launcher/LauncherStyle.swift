@@ -376,6 +376,12 @@ enum LauncherFormat {
         duration.string(from: max(seconds, 60)) ?? ""
     }
 
+    /// "42h 5m played on the PC", from Sunlight, when it knows.
+    static func hostPlayTime(_ game: SunlightGame?) -> String? {
+        guard let seconds = game?.hostPlaySeconds, seconds >= 60 else { return nil }
+        return String(localized: "\(playTime(seconds)) played on the PC")
+    }
+
     /// "Yesterday · 42h 5m", or "Never played from this Mac".
     static func activityLine(_ activity: GameActivity?) -> String {
         guard let activity, activity.sessions > 0, let last = activity.lastPlayed else {

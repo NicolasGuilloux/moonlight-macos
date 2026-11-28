@@ -12,8 +12,14 @@ import SwiftUI
 struct GameDetailScreen: View {
     @ObservedObject var model: GameLauncherModel
     @ObservedObject var artwork: LauncherArtwork
+    @ObservedObject var companion: SunlightCompanion
     let game: LauncherGame
     let size: CGSize
+
+    /// Sunlight's metadata: the full page once loaded, or what the library listing had.
+    private var details: SunlightDetails? {
+        game.sunlightKey.flatMap { companion.detailed[$0]?.details } ?? game.remote?.details
+    }
 
     var body: some View {
         let heroHeight = min(640, max(440, size.height * 0.71))
@@ -24,7 +30,7 @@ struct GameDetailScreen: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
                     hero(height: heroHeight)
-                    DetailBody(model: model, artwork: artwork, game: game, width: size.width)
+                    DetailBody(model: model, artwork: artwork, companion: companion, game: game, details: details, width: size.width)
                         .padding(.horizontal, 40)
                         .padding(.top, 6)
                         .padding(.bottom, 56)
@@ -38,11 +44,23 @@ struct GameDetailScreen: View {
             .help(Text("Back to the library (Esc)"))
             .padding(.leading, 40)
             .padding(.top, 66)
+
+            if let url = model.lightbox {
+                Lightbox(artwork: artwork, url: url) {
+                    model.lightbox = nil
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.lightbox)
+        .onAppear {
+            if let key = game.sunlightKey {
+                companion.loadDetails(key)
+            }
         }
     }
 
     private func hero(height: CGFloat) -> some View {
-        let running = model.isRunning(game)
         let art = artwork.arts[game.id]
 
         return ZStack(alignment: .bottomLeading) {
@@ -60,7 +78,7 @@ struct GameDetailScreen: View {
             ], startPoint: .leading, endPoint: .trailing)
 
             if art?.hero != nil || art?.logo != nil {
-                Text("Hero, Logo and Cover · SteamGridDB")
+                Text(art?.fromSunlight == true ? "Artwork · Sunlight" : "Hero, Logo and Cover · SteamGridDB")
                     .font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.7))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -84,24 +102,8 @@ struct GameDetailScreen: View {
                     .font(.system(size: 14))
                     .foregroundColor(.white.opacity(0.8))
 
-                HStack(spacing: 14) {
-                    if running {
-                        RunningChip(text: String(localized: "Running on \(model.hostLabel)"), height: 60)
-                        PrimaryButton(title: String(localized: "Resume"), height: 60) {
-                            model.play(game)
-                        }
-                        GlassButton(title: String(localized: "Stop the Game"), height: 60, fontSize: 16) {
-                            model.quit(game)
-                        }
-                    } else {
-                        PrimaryButton(title: String(localized: "Play"), height: 60) {
-                            model.play(game)
-                        }
-                        .help(Text("Start streaming this game"))
-                    }
-                    GameMoreButton(model: model, game: game, size: 44, includesDetails: false)
-                }
-                .padding(.top, 8)
+                GameActionButtons(model: model, downloads: companion.downloads, game: game, large: true)
+                    .padding(.top, 8)
             }
             .frame(maxWidth: min(860, size.width - 80), alignment: .leading)
             .padding(.leading, 40)
@@ -110,14 +112,18 @@ struct GameDetailScreen: View {
         .frame(width: size.width, height: height)
     }
 
-    /// Platform, stores, HDR and Pinned. Genres aren't known yet.
+    /// Platform, the first genres (or stores), HDR and Pinned.
     private func detailTags(art: LauncherArt?) -> [String] {
         var tags: [String] = []
         if let platform = game.title.platform {
             tags.append(platform)
         }
-        tags.append(contentsOf: (art?.game?.storeNames ?? []).prefix(2))
-        if game.app.hdrSupported {
+        if let genres = details?.genres, !genres.isEmpty {
+            tags.append(contentsOf: genres.prefix(2))
+        } else {
+            tags.append(contentsOf: (art?.game?.storeNames ?? []).prefix(2))
+        }
+        if game.hdrSupported {
             tags.append("HDR")
         }
         if game.isPinned {
@@ -128,10 +134,13 @@ struct GameDetailScreen: View {
 
     private func metaLine(art: LauncherArt?) -> String {
         var parts: [String] = []
-        if let year = art?.game?.releaseYear {
+        if let year = details?.year ?? art?.game?.releaseYear {
             parts.append(String(localized: "Released in \(String(year))"))
         }
         parts.append(LauncherFormat.activityLine(game.activity))
+        if let onPC = LauncherFormat.hostPlayTime(game.remote) {
+            parts.append(onPC)
+        }
         return parts.joined(separator: " · ")
     }
 }
@@ -139,7 +148,9 @@ struct GameDetailScreen: View {
 private struct DetailBody: View {
     @ObservedObject var model: GameLauncherModel
     @ObservedObject var artwork: LauncherArtwork
+    @ObservedObject var companion: SunlightCompanion
     let game: LauncherGame
+    let details: SunlightDetails?
     let width: CGFloat
 
     var body: some View {
@@ -149,43 +160,65 @@ private struct DetailBody: View {
         Group {
             if wide {
                 HStack(alignment: .top, spacing: 32) {
-                    mainColumn
+                    mainColumn(width: available * 1.75 / 2.75)
                         .frame(width: available * 1.75 / 2.75)
-                    InfoPanel(model: model, artwork: artwork, game: game)
+                    InfoPanel(model: model, artwork: artwork, game: game, details: details)
                         .frame(width: available / 2.75)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 22) {
-                    mainColumn
-                    InfoPanel(model: model, artwork: artwork, game: game)
+                    mainColumn(width: available + 32)
+                    InfoPanel(model: model, artwork: artwork, game: game, details: details)
                 }
             }
         }
     }
 
-    private var mainColumn: some View {
+    private func mainColumn(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("About the Game")
-                        .font(.system(size: 20, weight: .bold))
-                    SoonBadge()
+            about
+
+            let screenshots = (details?.screenshots ?? []).filter { ($0.thumbnail ?? $0.full)?.isEmpty == false }
+            if !screenshots.isEmpty {
+                ScreenshotStrip(artwork: artwork, screenshots: screenshots, width: width) { shot in
+                    model.lightbox = shot.full?.nonEmpty ?? shot.thumbnail
                 }
-                Text("The game's description, genres and developer will appear here in a future version.")
-                    .font(.system(size: 16))
-                    .lineSpacing(5)
-                    .foregroundColor(.white.opacity(0.82))
-                    .frame(maxWidth: 620, alignment: .leading)
-                    .opacity(0.5)
             }
 
             HStack(spacing: 14) {
                 StatTile(title: String(localized: "Play Time"), value: playTime)
                 StatTile(title: String(localized: "Last Session"), value: lastSession)
-                StatTile(title: String(localized: "Size on Disk"), value: "—")
-                    .comingSoon()
-                StatTile(title: String(localized: "Status"), value: model.isRunning(game) ? String(localized: "Running") : String(localized: "Installed.state", defaultValue: "Installed"))
+                if let seconds = game.remote?.hostPlaySeconds, seconds >= 60 {
+                    StatTile(title: String(localized: "On the PC"), value: LauncherFormat.playTime(seconds))
+                }
+                StatTile(title: String(localized: "Size on Disk"), value: sizeOnDisk)
+                    .needsSunlight(game.remote == nil)
+                StatTile(title: String(localized: "Status"), value: status)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var about: some View {
+        let text = details?.description?.nonEmpty ?? details?.shortDescription?.nonEmpty
+        if let text {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("About the Game")
+                    .font(.system(size: 20, weight: .bold))
+                ExpandableText(text: text)
+            }
+        } else if game.remote == nil && companion.status != .connected && !game.title.isSystemApp {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("About the Game")
+                    .font(.system(size: 20, weight: .bold))
+                Text("With Sunlight on the PC, the game's description, screenshots, genres and developer appear here.")
+                    .font(.system(size: 15))
+                    .foregroundColor(.white.opacity(0.55))
+                    .frame(maxWidth: 620, alignment: .leading)
+            }
+        } else if let key = game.sunlightKey, companion.detailed[key] == nil {
+            ProgressView()
+                .controlSize(.small)
         }
     }
 
@@ -197,10 +230,125 @@ private struct DetailBody: View {
     }
 
     private var lastSession: String {
-        guard let last = game.activity?.lastPlayed else {
+        guard let last = game.lastPlayed else {
             return String(localized: "Never")
         }
         return LauncherFormat.relativeDate(last).capitalizedFirstLetter
+    }
+
+    private var sizeOnDisk: String {
+        guard let size = game.remote?.sizeOnDisk, size > 0, game.isInstalled else { return "—" }
+        return SunlightFormat.bytes(size)
+    }
+
+    private var status: String {
+        if model.isRunning(game) {
+            return String(localized: "Running")
+        }
+        return SunlightFormat.state(model.installState(of: game))
+    }
+}
+
+/// A long description, cut to a few lines until expanded.
+private struct ExpandableText: View {
+    let text: String
+    @SwiftUI.State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: text)
+                .font(.system(size: 16))
+                .lineSpacing(5)
+                .foregroundColor(.white.opacity(0.82))
+                .lineLimit(expanded ? nil : 5)
+                .textSelection(.enabled)
+                .frame(maxWidth: 680, alignment: .leading)
+            if text.count > 360 {
+                Button(expanded ? String(localized: "Show Less") : String(localized: "Read More")) {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        expanded.toggle()
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(LauncherPalette.accent)
+            }
+        }
+    }
+}
+
+/// Sunlight's screenshots of the game, in a row; a click shows one in full.
+private struct ScreenshotStrip: View {
+    @ObservedObject var artwork: LauncherArtwork
+    let screenshots: [SunlightMedia]
+    let width: CGFloat
+    let open: (SunlightMedia) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Screenshots")
+                .font(.system(size: 20, weight: .bold))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(screenshots.prefix(12).enumerated()), id: \.offset) { _, shot in
+                        Button {
+                            open(shot)
+                        } label: {
+                            SunlightImage(artwork: artwork, url: shot.thumbnail?.nonEmpty ?? shot.full)
+                                .frame(width: 256, height: 144)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.14)))
+                        }
+                        .buttonStyle(LauncherButtonStyle())
+                    }
+                }
+            }
+            .frame(width: width, alignment: .leading)
+        }
+    }
+}
+
+/// One of Sunlight's images, from the disk cache.
+struct SunlightImage: View {
+    @ObservedObject var artwork: LauncherArtwork
+    let url: String?
+    var contentMode: ContentMode = .fill
+
+    @SwiftUI.State private var image: NSImage?
+
+    var body: some View {
+        ZStack {
+            Color.white.opacity(0.06)
+            if let image {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: contentMode)
+            }
+        }
+        .task(id: url) {
+            guard let url, let file = await artwork.sunlightFile(url) else { return }
+            image = NSImage(contentsOf: file)
+        }
+    }
+}
+
+/// A screenshot over the whole window. Esc or a click closes it.
+private struct Lightbox: View {
+    @ObservedObject var artwork: LauncherArtwork
+    let url: String
+    let close: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(0.85)
+                .onTapGesture(perform: close)
+            SunlightImage(artwork: artwork, url: url, contentMode: .fit)
+                .background(Color.clear)
+                .padding(56)
+                .onTapGesture(perform: close)
+            GlassButton(title: String(localized: "Close"), systemImage: "xmark", height: 30, action: close)
+                .padding(24)
+        }
     }
 }
 
@@ -226,16 +374,31 @@ private struct StatTile: View {
     }
 }
 
+private extension View {
+    /// Greys out what only Sunlight on the PC can tell.
+    @ViewBuilder
+    func needsSunlight(_ unavailable: Bool) -> some View {
+        if unavailable {
+            opacity(0.4)
+                .help(Text("Shown when Sunlight runs on the PC"))
+        } else {
+            self
+        }
+    }
+}
+
 private struct InfoPanel: View {
     @ObservedObject var model: GameLauncherModel
     @ObservedObject var artwork: LauncherArtwork
     let game: LauncherGame
+    let details: SunlightDetails?
 
     private struct Row: Identifiable {
         let id = UUID()
         let title: String
         let value: String
-        var soon = false
+        /// Only Sunlight knows it, and this game isn't one of Sunlight's.
+        var needsSunlight = false
     }
 
     var body: some View {
@@ -260,8 +423,8 @@ private struct InfoPanel: View {
                 }
                 .font(.system(size: 13.5))
                 .padding(.vertical, 11)
-                .opacity(row.soon ? 0.4 : 1)
-                .help(row.soon ? Text("Coming soon") : Text(verbatim: row.value))
+                .opacity(row.needsSunlight ? 0.4 : 1)
+                .help(row.needsSunlight ? Text("Shown when Sunlight runs on the PC") : Text(verbatim: row.value))
                 if index < rows.count - 1 {
                     Divider().overlay(Color.white.opacity(0.08))
                 }
@@ -274,28 +437,46 @@ private struct InfoPanel: View {
 
     private var rows: [Row] {
         let art = artwork.arts[game.id]
-        let soon = String(localized: "Coming soon")
+        let unknown = game.remote == nil && !game.title.isSystemApp
+        func list(_ values: [String]?) -> String? {
+            guard let values, !values.isEmpty else { return nil }
+            return values.joined(separator: ", ")
+        }
+        func row(_ title: String, _ value: String?) -> Row {
+            Row(title: title, value: value ?? "—", needsSunlight: value == nil && unknown)
+        }
+
         var rows = [
-            Row(title: String(localized: "Developer"), value: soon, soon: true),
-            Row(title: String(localized: "Release"), value: art?.game?.releaseYear.map(String.init) ?? "—"),
-            Row(title: String(localized: "Genre"), value: soon, soon: true),
-            Row(title: String(localized: "Game Modes"), value: soon, soon: true),
-            Row(title: String(localized: "Platform"), value: game.title.platform ?? (game.title.isSystemApp ? String(localized: "Desktop") : "PC")),
+            row(String(localized: "Developer"), list(details?.developers)),
         ]
+        if let publishers = list(details?.publishers), publishers != list(details?.developers) {
+            rows.append(row(String(localized: "Publisher"), publishers))
+        }
+        rows.append(Row(title: String(localized: "Release"), value: details?.releaseDate?.nonEmpty ?? (details?.year ?? art?.game?.releaseYear).map(String.init) ?? "—"))
+        rows.append(row(String(localized: "Genre"), list(details?.genres)))
+        rows.append(row(String(localized: "Game Modes"), list(details?.features.map { Array($0.prefix(4)) })))
+        rows.append(Row(title: String(localized: "Platform"), value: game.title.platform ?? (game.title.isSystemApp ? String(localized: "Desktop") : "PC")))
         if let stores = art?.game?.storeNames, !stores.isEmpty {
             rows.append(Row(title: String(localized: "Stores"), value: stores.joined(separator: ", ")))
+        } else if let provider = game.remote?.provider {
+            rows.append(Row(title: String(localized: "Stores"), value: model.companion.providers[provider]?.name?.nonEmpty ?? provider.capitalized))
         }
-        if let path = game.app.installPath, !path.isEmpty {
-            rows.append(Row(title: String(localized: "Location"), value: path))
-        } else {
-            rows.append(Row(title: String(localized: "Location"), value: soon, soon: true))
+        if let controller = details?.controllerSupport?.nonEmpty {
+            rows.append(Row(title: String(localized: "Controllers"), value: controller == "full" ? String(localized: "Full support") : String(localized: "Partial support")))
         }
-        rows.append(Row(title: String(localized: "HDR"), value: game.app.hdrSupported ? String(localized: "Supported") : String(localized: "Not Supported")))
+        if let score = details?.metacritic?.score, score > 0 {
+            rows.append(Row(title: "Metacritic", value: String(score)))
+        }
+        rows.append(row(String(localized: "Location"), game.installPath))
+        rows.append(Row(title: String(localized: "HDR"), value: game.hdrSupported ? String(localized: "Supported") : String(localized: "Not Supported")))
         rows.append(Row(title: String(localized: "Artwork"), value: artworkSource(art)))
         return rows
     }
 
     private func artworkSource(_ art: LauncherArt?) -> String {
+        if art?.fromSunlight == true {
+            return "Sunlight"
+        }
         if !model.hasKey || SteamGridDBService.shared.usesHostArtwork(for: game.title) {
             return String(localized: "Host")
         }
@@ -358,7 +539,7 @@ struct LaunchOverlay: View {
                             .foregroundColor(.white.opacity(0.62))
                         Spacer(minLength: 12)
                         GlassButton(title: String(localized: "Cancel"), height: 38) {
-                            model.onCancelLaunch?()
+                            model.cancelLaunch()
                         }
                         .keyboardShortcut(.cancelAction)
                     }
@@ -414,7 +595,7 @@ struct LaunchOverlay: View {
 }
 
 /// A light sweeping along a track, while waiting.
-private struct SweepBar: View {
+struct SweepBar: View {
     @SwiftUI.State private var phase: CGFloat = -0.35
 
     var body: some View {
