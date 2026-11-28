@@ -56,10 +56,10 @@ struct ScreenPicker: View {
 
     private func label(for record: ScreenRecord) -> String {
         if record.id == store.mainScreen?.key {
-            return "\(record.screen.name) (Main)"
+            return String(localized: "\(record.screen.name) (Main)")
         }
         if store.connectedKeys.contains(record.id) {
-            return "\(record.screen.name) (Connected)"
+            return String(localized: "\(record.screen.name) (Connected)")
         }
         return record.screen.name
     }
@@ -84,7 +84,7 @@ private struct NetworkSection: View {
     }
 
     private var automaticLabel: String {
-        store.detectedNetwork.map { "Automatic (\($0.title))" } ?? "Automatic"
+        store.detectedNetwork.map { String(localized: "Automatic (\($0.title))") } ?? String(localized: "Automatic")
     }
 }
 
@@ -116,7 +116,7 @@ private struct ScreenInfoSection: View {
             Divider()
             ValueCell(title: "Refresh Rate", value: "\(screen.fps) Hz")
             Divider()
-            ValueCell(title: "HDR", value: screen.hdr ? "Supported" : "Not Supported")
+            ValueCell(title: "HDR", value: screen.hdr ? String(localized: "Supported") : String(localized: "Not Supported"))
 
             if !isConnected {
                 Divider()
@@ -132,12 +132,13 @@ private struct ScreenInfoSection: View {
 
     private func status(isConnected: Bool) -> String {
         if record.screen.key == store.mainScreen?.key {
-            return "Main Screen"
+            return String(localized: "Main Screen")
         }
         if isConnected {
-            return "Connected"
+            return String(localized: "Connected")
         }
-        return "Last seen \(Self.lastSeenFormatter.string(from: record.lastSeen))"
+        let lastSeen = Self.lastSeenFormatter.string(from: record.lastSeen)
+        return String(localized: "Last seen \(lastSeen)")
     }
 }
 
@@ -166,8 +167,8 @@ private struct VideoProfileSection: View {
             .labelsHidden()
 
             FormCaption(network == store.activeNetwork
-                        ? "\(network.title) is the active network profile: this profile is used now."
-                        : "Used when the active network profile is \(network.title).")
+                        ? String(localized: "\(network.title) is the active network profile: this profile is used now.")
+                        : String(localized: "Used when the active network profile is \(network.title)."))
 
             Divider()
 
@@ -176,7 +177,7 @@ private struct VideoProfileSection: View {
             Divider()
 
             HStack {
-                FormCaption(isCustomized ? "Edited for this screen." : "Default, adapted to this screen.")
+                FormCaption(isCustomized ? String(localized: "Edited for this screen.") : String(localized: "Default, adapted to this screen."))
                 Button("Reset to Default") {
                     store.resetProfile(forScreen: screen, network: network)
                 }
@@ -259,7 +260,7 @@ private struct VideoProfileEditor: View {
                 FormCaption("HDR streams use H.265.")
             }
         } else {
-            ValueCell(title: "HDR", value: "Not supported by this screen")
+            ValueCell(title: "HDR", value: String(localized: "Not supported by this screen"))
         }
     }
 

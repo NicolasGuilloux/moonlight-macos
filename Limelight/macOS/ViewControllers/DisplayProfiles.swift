@@ -22,9 +22,9 @@ enum NetworkProfile: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .ethernet: return "Ethernet"
-        case .wifi: return "WiFi"
-        case .onTheGo: return "On the Go"
+        case .ethernet: return String(localized: "Ethernet")
+        case .wifi: return String(localized: "WiFi")
+        case .onTheGo: return String(localized: "On the Go")
         }
     }
 }

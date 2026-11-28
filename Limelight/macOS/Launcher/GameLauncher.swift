@@ -498,13 +498,13 @@ private struct LauncherHeader: View {
             searchField
 
             if let desktop = model.desktopApp {
-                systemAppButton(desktop, title: "Desktop", symbol: "desktopcomputer", runningSymbol: "desktopcomputer")
+                systemAppButton(desktop, title: String(localized: "Desktop"), symbol: "desktopcomputer", runningSymbol: "desktopcomputer")
             }
             if let bigPicture = model.bigPictureApp {
-                systemAppButton(bigPicture, title: "Big Picture", symbol: "gamecontroller", runningSymbol: "gamecontroller.fill")
+                systemAppButton(bigPicture, title: String(localized: "Big Picture"), symbol: "gamecontroller", runningSymbol: "gamecontroller.fill")
             }
 
-            HeaderButton(symbol: "gearshape", help: "Settings") {
+            HeaderButton(symbol: "gearshape", help: String(localized: "Settings")) {
                 model.onSettings?()
             }
         }
@@ -574,14 +574,14 @@ private struct LauncherHeader: View {
         let running = model.runningApp === app
         return HeaderButton(symbol: running ? runningSymbol : symbol,
                             tint: running ? .green : .white,
-                            help: running ? "\(title) is running. Click to resume, or right-click to quit." : "Open \(title)") {
+                            help: running ? String(localized: "\(title) is running. Click to resume, or right-click to quit.") : String(localized: "Open \(title)")) {
             model.onPlay?(app)
         }
         .contextMenu {
-            Button(running ? "Resume \(title)" : "Open \(title)") {
+            Button(running ? String(localized: "Resume \(title)") : String(localized: "Open \(title)")) {
                 model.onPlay?(app)
             }
-            Button("Quit \(title)") {
+            Button(String(localized: "Quit \(title)")) {
                 model.onQuit?(app)
             }
             .disabled(!running)
@@ -823,7 +823,7 @@ private struct GameDetailsView: View {
     private var badges: [BadgeInfo] {
         var badges: [BadgeInfo] = []
         if focus.isRunning {
-            badges.append(BadgeInfo(text: "Running", symbol: "play.circle.fill", tint: .green))
+            badges.append(BadgeInfo(text: String(localized: "Running"), symbol: "play.circle.fill", tint: .green))
         }
         if let year = model.game?.releaseYear {
             badges.append(BadgeInfo(text: String(year), symbol: nil, tint: nil))
@@ -831,29 +831,30 @@ private struct GameDetailsView: View {
         if let platform = focus.title.platform {
             badges.append(BadgeInfo(text: platform, symbol: "gamecontroller.fill", tint: nil))
         } else if focus.title.isSystemApp {
-            badges.append(BadgeInfo(text: "Desktop", symbol: "desktopcomputer", tint: nil))
+            badges.append(BadgeInfo(text: String(localized: "Desktop"), symbol: "desktopcomputer", tint: nil))
         }
         if focus.app.hdrSupported {
             badges.append(BadgeInfo(text: "HDR", symbol: nil, tint: nil))
         }
         if focus.isPinned {
-            badges.append(BadgeInfo(text: "Pinned", symbol: "pin.fill", tint: nil))
+            badges.append(BadgeInfo(text: String(localized: "Pinned"), symbol: "pin.fill", tint: nil))
         }
         return badges
     }
 
     private var statsLine: String? {
         guard let activity = model.activity, activity.sessions > 0 else {
-            return "Not played from this Mac yet"
+            return String(localized: "Not played from this Mac yet")
         }
         var parts: [String] = []
         if let lastPlayed = activity.lastPlayed {
-            parts.append("Last played \(Self.relativeFormatter.localizedString(for: lastPlayed, relativeTo: Date()))")
+            let relative = Self.relativeFormatter.localizedString(for: lastPlayed, relativeTo: Date())
+            parts.append(String(localized: "Last played \(relative)"))
         }
         if let duration = Self.durationFormatter.string(from: max(activity.totalSeconds, 60)) {
-            parts.append("\(duration) played")
+            parts.append(String(localized: "\(duration) played"))
         }
-        parts.append(activity.sessions == 1 ? "1 session" : "\(activity.sessions) sessions")
+        parts.append(activity.sessions == 1 ? String(localized: "1 session") : String(localized: "\(activity.sessions) sessions"))
         return parts.joined(separator: " · ")
     }
 
@@ -862,7 +863,7 @@ private struct GameDetailsView: View {
             Button {
                 model.onPlay?(focus.app)
             } label: {
-                Label(focus.isRunning ? "Resume" : "Play", systemImage: "play.fill")
+                Label(focus.isRunning ? String(localized: "Resume") : String(localized: "Play"), systemImage: "play.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 22)
                     .padding(.vertical, 9)
@@ -870,7 +871,7 @@ private struct GameDetailsView: View {
                     .background(Capsule().fill(Color.white))
             }
             .buttonStyle(LauncherButtonStyle())
-            .help(focus.isRunning ? "Resume the stream" : "Start streaming this game")
+            .help(focus.isRunning ? String(localized: "Resume the stream") : String(localized: "Start streaming this game"))
 
             if focus.isRunning {
                 Button {
@@ -888,7 +889,7 @@ private struct GameDetailsView: View {
             }
 
             Menu {
-                Button(focus.isPinned ? "Unpin" : "Pin to Front") {
+                Button(focus.isPinned ? String(localized: "Unpin") : String(localized: "Pin to Front")) {
                     model.onTogglePin?(focus.app)
                 }
                 Divider()

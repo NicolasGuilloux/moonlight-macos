@@ -20,17 +20,17 @@ enum SettingsPaneType: Int, CaseIterable {
     var title: String {
         switch self {
         case .screens:
-            return "Screens"
+            return String(localized: "Screens")
         case .library:
-            return "Library"
+            return String(localized: "Library")
         case .shortcuts:
-            return "Shortcuts"
+            return String(localized: "Shortcuts")
         case .input:
-            return "Input"
+            return String(localized: "Input")
         case .app:
-            return "App"
+            return String(localized: "App")
         case .legacy:
-            return "Legacy"
+            return String(localized: "Legacy")
         }
     }
 
@@ -259,7 +259,7 @@ struct InputView: View {
                     FormCell(title: "Multi-Controller Mode", contentWidth: FormLayout.pickerWidth, content: {
                         Picker("", selection: $settingsModel.selectedMultiControllerMode) {
                             ForEach(SettingsModel.multiControllerModes, id: \.self) { mode in
-                                Text(mode)
+                                Text(LocalizedStringKey(mode))
                             }
                         }
                     })
@@ -380,7 +380,8 @@ struct FormCaption: View {
     }
 
     var body: some View {
-        Text(text)
+        // Titles are passed as String; look them up so they're translated.
+        Text(LocalizedStringKey(text))
             .font(.caption)
             .foregroundColor(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -431,7 +432,7 @@ struct FormSection<Content: View>: View {
             }
             .padding(6)
         }, label: {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(
                     .system(.body, design: .rounded)
                     .weight(.semibold)
@@ -454,7 +455,7 @@ struct FormCell<Content: View>: View {
 
     var body: some View {
         HStack {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .layoutPriority(1)
 
             Spacer(minLength: 16)

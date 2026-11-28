@@ -53,7 +53,7 @@ struct LibrarySettingsView: View {
                             .disabled(trimmedKey.isEmpty || trimmedKey == SteamGridDBKey.current || status == .checking)
                     }
 
-                    FormCaption("The launcher shows each game's cover, hero image, logo and release year from SteamGridDB. Games are searched by name, without platform suffixes such as “(Switch)”; choose another match from a game's … menu. Without a key, the launcher uses the host's box art.")
+                    FormCaption("The launcher shows each game's cover, hero image, logo and release year from SteamGridDB. Games are searched by name, without platform suffixes such as “(Switch)”; change it with Customize… in a game's menu. Without a key, the launcher uses the host's box art.")
                 }
 
                 FormSection(title: "Artwork Cache") {
@@ -85,15 +85,15 @@ struct LibrarySettingsView: View {
     private var statusText: String {
         switch status {
         case .notSet:
-            return "No key"
+            return String(localized: "No key")
         case .saved:
-            return "Key saved"
+            return String(localized: "Key saved")
         case .checking:
-            return "Checking…"
+            return String(localized: "Checking…")
         case .refused:
-            return "SteamGridDB refused this key"
+            return String(localized: "SteamGridDB refused this key")
         case .unreachable(let message):
-            return "Saved, but SteamGridDB couldn't be reached: \(message)"
+            return String(localized: "Saved, but SteamGridDB couldn't be reached: \(message)")
         }
     }
 

@@ -369,7 +369,7 @@ struct GameCustomizationView: View {
                                     placeholder(symbol: "wand.and.stars")
                                 }
                             }
-                            tile(selected: choice == .none, label: Text(kind == .grid ? "Host Box Art" : "None")) {
+                            tile(selected: choice == .none, label: Text(kind == .grid ? String(localized: "Host Box Art") : String(localized: "None"))) {
                                 choice = .none
                             } content: {
                                 placeholder(symbol: kind == .grid ? "desktopcomputer" : "nosign")
