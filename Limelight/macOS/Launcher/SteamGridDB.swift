@@ -18,41 +18,74 @@ extension Notification.Name {
 // MARK: - API key
 
 /// The API key lives in the keychain. It is read once and kept in memory, because cell layout asks for it often.
+/// The Keychain is only used in the background: it can wait on a prompt for as long as the user takes, as when
+/// the item's access list doesn't name this build of the app, and the launcher would hang meanwhile.
 enum SteamGridDBKey {
     private static let service = "com.moonlight-stream.SteamGridDB"
     private static let account = "api-key"
+    private static let queue = DispatchQueue(label: "com.moonshine.SteamGridDB.keychain", qos: .userInitiated)
+    private static let lock = NSLock()
+    /// Guarded by `lock`.
     private static var cached: String??
+    private static var isLoading = false
 
+    /// The key, or nil until the Keychain has answered; the artwork reloads then.
     static var current: String? {
+        lock.lock()
+        defer { lock.unlock() }
         if let cached {
             return cached
         }
-        let value = load()
-        cached = .some(value)
-        return value
+        if !isLoading {
+            isLoading = true
+            queue.async {
+                let value = load()
+                let isNew = lock.withLock { () -> Bool in
+                    isLoading = false
+                    // A key saved meanwhile wins.
+                    guard cached == nil else { return false }
+                    cached = .some(value)
+                    return true
+                }
+                if isNew, value != nil {
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(name: .steamGridDBArtworkDidChange, object: nil)
+                    }
+                }
+            }
+        }
+        return nil
     }
 
     static var isSet: Bool {
         current != nil
     }
 
+    /// Starts reading the key, so it's there when the artwork loads.
+    static func preload() {
+        _ = current
+    }
+
     static func save(_ newValue: String?) {
         let trimmed = newValue?.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = (trimmed?.isEmpty ?? true) ? nil : trimmed
 
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        SecItemDelete(query as CFDictionary)
-        if let value {
-            var attributes = query
-            attributes[kSecValueData as String] = Data(value.utf8)
-            SecItemAdd(attributes as CFDictionary, nil)
+        lock.withLock {
+            cached = .some(value)
         }
-
-        cached = .some(value)
+        queue.async {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: account,
+            ]
+            SecItemDelete(query as CFDictionary)
+            if let value {
+                var attributes = query
+                attributes[kSecValueData as String] = Data(value.utf8)
+                SecItemAdd(attributes as CFDictionary, nil)
+            }
+        }
         NotificationCenter.default.post(name: .steamGridDBArtworkDidChange, object: nil)
     }
 

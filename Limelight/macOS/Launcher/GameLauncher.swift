@@ -93,6 +93,7 @@ final class GameLauncherPanel: NSObject {
     private var refreshTimer: Timer?
 
     override init() {
+        SteamGridDBKey.preload()
         let hostingView = NSHostingView(rootView: GameLauncherView(model: model))
         hostingView.translatesAutoresizingMaskIntoConstraints = false
         view = hostingView
