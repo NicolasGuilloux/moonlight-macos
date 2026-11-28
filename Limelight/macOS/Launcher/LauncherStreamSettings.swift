@@ -62,12 +62,9 @@ private struct ScreenGroup: View {
 
         SettingsGroup(title: String(localized: "Screen")) {
             SettingsRow(title: String(localized: "Settings for"), hint: status(isConnected: isConnected)) {
-                if store.sortedRecords.count > 1 {
-                    MenuPicker(options: store.sortedRecords.map { ($0.id, label(for: $0)) },
-                               selection: Binding(get: { record.id }, set: { store.selectedScreenKey = $0 }))
-                } else {
-                    ValueText(text: screen.name)
-                }
+                // Every screen seen so far, connected or not, like the former window's toolbar menu.
+                MenuPicker(options: store.sortedRecords.map { ($0.id, label(for: $0)) },
+                           selection: Binding(get: { record.id }, set: { store.selectedScreenKey = $0 }))
             }
             RowDivider()
             SettingsRow(title: String(localized: "Native resolution")) {
