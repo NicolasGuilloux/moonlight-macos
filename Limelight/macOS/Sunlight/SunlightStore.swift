@@ -81,8 +81,9 @@ final class SunlightMemoryTokens: SunlightTokenStore {
     }
 }
 
-/// The companions by host uuid (Sunshine's unique id).
-final class SunlightStore {
+/// The companions by host uuid (Sunshine's unique id). Sendable: the user defaults are thread-safe, and the
+/// tokens and their cache are only used on `keychainQueue`.
+final class SunlightStore: @unchecked Sendable {
     static let shared = SunlightStore()
 
     private static let key = "sunlightCompanions"
