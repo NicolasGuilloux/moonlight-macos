@@ -164,6 +164,59 @@ final class SunlightDecodingTests: XCTestCase {
         XCTAssertNotNil(download.hint)
     }
 
+    func testFeaturesActivityAndMarks() throws {
+        let info = try decode(SunlightInfo.self, """
+        {"name": "PC", "id": "srv-1", "features": ["cancel", "unpair", "release_date_iso", "activity", "libraries", "launch_options", "marks"]}
+        """)
+        XCTAssertTrue(info.has("marks"))
+        XCTAssertTrue(info.has("launch_options"))
+        XCTAssertFalse(info.has("pause"))
+        // Servers from before `features` have none of them.
+        XCTAssertFalse(try decode(SunlightInfo.self, #"{"id": "old"}"#).has("cancel"))
+
+        let game = try decode(SunlightGame.self, """
+        {"provider": "steam", "id": "1145360", "name": "Hades", "installed": true, "favorite": true, "playtime_minutes": 0,
+         "activity": {"last_played": "2026-11-28T21:40:00Z", "last_session_seconds": 5400, "total_seconds": 72000, "sessions": 14}}
+        """)
+        XCTAssertEqual(game.favorite, true)
+        XCTAssertNil(game.hidden)
+        XCTAssertEqual(game.activity?.lastSessionSeconds, 5400)
+        XCTAssertNotNil(game.activity?.lastPlayed?.date)
+        // Without the store's count, the play time comes from Sunlight's history.
+        XCTAssertEqual(game.hostPlaySeconds, 72000)
+
+        let marks = try decode(SunlightMarks.self, #"{"provider": "steam", "id": "570", "name": "Dota 2", "hidden": true}"#)
+        XCTAssertEqual(marks.hidden, true)
+        XCTAssertNil(marks.favorite)
+    }
+
+    func testLibrariesAndLaunchOptions() throws {
+        let libraries = try decode(SunlightLibraries.self, """
+        {"libraries": [{"provider": "steam", "path": "/home/steamheadless/.local/share/Steam", "total_bytes": 500107862016,
+                        "free_bytes": 120034123776, "used_bytes": 210453397504, "disk_id": "2049", "games": 12},
+                       {"provider": "steam", "path": "/mnt/games/GameLibrary/Steam", "label": "Games", "total_bytes": 4000787030016,
+                        "free_bytes": 1820000000000, "used_bytes": 1500000000000, "disk_id": "2065", "games": 48}],
+         "disks": [{"id": "2049", "total_bytes": 500107862016, "free_bytes": 120034123776, "used_bytes": 210453397504,
+                    "libraries": ["/home/steamheadless/.local/share/Steam"]}, {"id": "2065", "...": "..."}],
+         "total_bytes": 4500894892032, "free_bytes": 1940034123776, "used_bytes": 1710453397504}
+        """)
+        XCTAssertEqual(libraries.libraries?.count, 2)
+        XCTAssertEqual(libraries.libraries?.last?.label, "Games")
+        XCTAssertEqual(libraries.libraries?.first?.diskId, "2049")
+        XCTAssertEqual(libraries.libraries?.first?.usedBytes, 210453397504)
+        XCTAssertEqual(libraries.disks?.first?.libraries, ["/home/steamheadless/.local/share/Steam"])
+        XCTAssertEqual(libraries.freeBytes, 1940034123776)
+
+        let launch = try decode(SunlightLaunchResponse.self, """
+        {"pending": {"provider": "steam", "game_id": "570", "name": "Dota 2"}, "sunshine_app": "Sunlight",
+         "running": [{"id": "s0", "provider": "steam", "game_id": "620", "name": "Portal 2", "state": "running"}]}
+        """)
+        XCTAssertEqual(launch.running?.first?.name, "Portal 2")
+
+        let body = try SunlightJSON.encoder().encode(SunlightLaunchOptions(timeoutSeconds: 30))
+        XCTAssertEqual(String(decoding: body, as: UTF8.self), #"{"timeout_seconds":30}"#)
+    }
+
     func testErrorBody() throws {
         let body = try decode(SunlightErrorBody.self, #"{"error": {"code": "not_installed", "message": "game is not installed"}}"#)
         XCTAssertEqual(body.error?.code, "not_installed")

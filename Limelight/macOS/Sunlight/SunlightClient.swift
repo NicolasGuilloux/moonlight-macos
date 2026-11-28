@@ -268,6 +268,11 @@ final class SunlightClient {
         try await send("GET", "/v1/system")
     }
 
+    /// Libraries and disks with their space (`libraries`).
+    func libraries() async throws -> SunlightLibraries {
+        try await send("GET", "/v1/libraries")
+    }
+
     // MARK: Actions
 
     struct InstallOptions: Encodable {
@@ -300,9 +305,25 @@ final class SunlightClient {
         let _: Empty = try await send("POST", Self.gamePath(key) + "/update")
     }
 
-    /// Queues the game for the generic Sunshine app; then stream that app.
-    func launch(_ key: SunlightGameKey) async throws -> SunlightLaunchResponse {
-        try await send("POST", Self.gamePath(key) + "/launch")
+    /// Queues the game for the generic Sunshine app; then stream that app. `timeout`: how long the request
+    /// waits for the stream, on servers with `launch_options`.
+    func launch(_ key: SunlightGameKey, timeout: Int? = nil) async throws -> SunlightLaunchResponse {
+        try await send("POST", Self.gamePath(key) + "/launch", body: timeout.map { SunlightLaunchOptions(timeoutSeconds: $0) })
+    }
+
+    /// Drops the queued launch, so a later stream of Sunlight's app doesn't start it (`launch_options`).
+    func cancelLaunch(_ key: SunlightGameKey) async throws {
+        let _: Empty = try await send("DELETE", Self.gamePath(key) + "/launch")
+    }
+
+    /// Marks or unmarks a favorite, for every client of the PC (`marks`).
+    func setFavorite(_ favorite: Bool, _ key: SunlightGameKey) async throws -> SunlightMarks {
+        try await send(favorite ? "POST" : "DELETE", Self.gamePath(key) + "/favorite")
+    }
+
+    /// Hides or shows a game, for every client of the PC (`marks`).
+    func setHidden(_ hidden: Bool, _ key: SunlightGameKey) async throws -> SunlightMarks {
+        try await send(hidden ? "POST" : "DELETE", Self.gamePath(key) + "/hidden")
     }
 
     func stop(_ key: SunlightGameKey) async throws {

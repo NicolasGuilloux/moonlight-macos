@@ -206,6 +206,14 @@ struct SunlightDetails: Decodable, Hashable {
     }
 }
 
+/// Sunlight's play history of a game, from the sessions started with `sunlight launch` (feature `activity`).
+struct SunlightActivity: Decodable, Hashable {
+    var lastPlayed: SunlightDate?
+    var lastSessionSeconds: Int64?
+    var totalSeconds: Int64?
+    var sessions: Int?
+}
+
 /// A game in `GET /v1/games`.
 struct SunlightGame: Decodable, Hashable {
     let provider: String
@@ -220,6 +228,10 @@ struct SunlightGame: Decodable, Hashable {
     var library: String?
     var lastPlayed: SunlightDate?
     var playtimeMinutes: Int64?
+    var activity: SunlightActivity?
+    /// The user's marks, shared by every client of the PC (feature `marks`).
+    var favorite: Bool?
+    var hidden: Bool?
     var artwork: SunlightArtwork?
     var progress: SunlightProgress?
     var steamAppid: Int64?
@@ -242,6 +254,17 @@ struct SunlightGame: Decodable, Hashable {
 
     var isInstalled: Bool {
         installed ?? (state == SunlightInstallState.installed.rawValue)
+    }
+
+    /// Time played on the PC: the store's count, or Sunlight's history.
+    var hostPlaySeconds: TimeInterval? {
+        if let minutes = playtimeMinutes, minutes > 0 {
+            return TimeInterval(minutes * 60)
+        }
+        if let seconds = activity?.totalSeconds, seconds > 0 {
+            return TimeInterval(seconds)
+        }
+        return nil
     }
 }
 
@@ -330,6 +353,21 @@ struct SunlightLaunchResponse: Decodable {
     var pending: SunlightPendingLaunch?
     /// The Sunshine app to stream, "Sunlight" by default.
     var sunshineApp: String?
+    /// Other games running (feature `launch_options`).
+    var running: [SunlightSession]?
+}
+
+struct SunlightLaunchOptions: Encodable {
+    var timeoutSeconds: Int?
+}
+
+/// `{provider, id, name, favorite, hidden}` of the marks endpoints.
+struct SunlightMarks: Decodable, Hashable {
+    let provider: String
+    let id: String
+    var name: String?
+    var favorite: Bool?
+    var hidden: Bool?
 }
 
 // MARK: - Server
@@ -341,12 +379,18 @@ struct SunlightInfo: Decodable, Equatable {
     var version: String?
     var apiVersion: Int?
     var providers: [String]?
+    /// Additions this server has: cancel, unpair, release_date_iso, activity, libraries, launch_options, marks...
+    var features: [String]?
     /// Lowercase hex SHA-256 of the certificate.
     var fingerprint: String?
     /// Sunshine's unique id, to match the companion with a paired host.
     var sunshineId: String?
     /// Whether the token sent is valid.
     var paired: Bool?
+
+    func has(_ feature: String) -> Bool {
+        features?.contains(feature) ?? false
+    }
 }
 
 struct SunlightProvider: Decodable, Hashable {
@@ -377,8 +421,29 @@ struct SunlightLibrary: Decodable, Hashable {
     var label: String?
     var totalBytes: Int64?
     var freeBytes: Int64?
+    /// Space taken by its installed games (feature `libraries`).
+    var usedBytes: Int64?
+    var diskId: String?
     var games: Int?
     var error: String?
+}
+
+/// A disk holding libraries, counted once (feature `libraries`).
+struct SunlightDisk: Decodable, Hashable {
+    var id: String?
+    var totalBytes: Int64?
+    var freeBytes: Int64?
+    var usedBytes: Int64?
+    var libraries: [String]?
+}
+
+/// `GET /v1/libraries`.
+struct SunlightLibraries: Decodable, Hashable {
+    var libraries: [SunlightLibrary]?
+    var disks: [SunlightDisk]?
+    var totalBytes: Int64?
+    var freeBytes: Int64?
+    var usedBytes: Int64?
 }
 
 /// `GET /v1/system`.
@@ -474,7 +539,12 @@ struct SunlightEvent {
         case artworkUpdated(SunlightGameRef, SunlightArtwork?)
         case metadataUpdated(SunlightGameRef)
         case launchRequested(SunlightPendingLaunch)
+        case launchCancelled(SunlightPendingLaunch?)
         case sessionChanged(String, SunlightSession)
+        /// A client marked or unmarked a favorite, or hid or showed a game.
+        case marksUpdated(SunlightMarks)
+        /// A session was added to the game's play history; `activity` is its new summary.
+        case activityUpdated(SunlightGameRef, SunlightActivity?)
         case pairingRequested
         /// An event this version doesn't know, with its game when it has one.
         case other(SunlightGameRef?)
@@ -493,6 +563,13 @@ struct SunlightEvent {
         let id: String
         var name: String?
         var artwork: SunlightArtwork?
+    }
+
+    private struct ActivityChange: Decodable {
+        let provider: String
+        let id: String
+        var name: String?
+        var activity: SunlightActivity?
     }
 
     private struct Snapshot: Decodable {
@@ -530,9 +607,16 @@ struct SunlightEvent {
             return data(SunlightGameRef.self).map(Kind.metadataUpdated) ?? .other(nil)
         case "game.launch_requested":
             return data(SunlightPendingLaunch.self).map(Kind.launchRequested) ?? .other(nil)
+        case "game.launch_cancelled":
+            return .launchCancelled(data(SunlightPendingLaunch.self))
         case "game.starting", "game.started", "game.stopping", "game.stopped":
             guard let session = data(SunlightSession.self) else { return .other(nil) }
             return .sessionChanged(type, session)
+        case "marks.updated":
+            return data(SunlightMarks.self).map(Kind.marksUpdated) ?? .other(nil)
+        case "activity.updated":
+            guard let change = data(ActivityChange.self) else { return .other(nil) }
+            return .activityUpdated(SunlightGameRef(provider: change.provider, id: change.id, name: change.name), change.activity)
         case "pairing.requested":
             return .pairingRequested
         default:

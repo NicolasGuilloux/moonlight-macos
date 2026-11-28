@@ -1,0 +1,860 @@
+//
+//  SunlightCompanion.swift
+//  Moonlight for macOS
+//
+//  The Sunlight companion of the launcher's host: finds it (Bonjour or an address typed in Settings),
+//  pairs with it, keeps its library, downloads and sessions up to date from its event stream, and sends
+//  it the install, uninstall, launch and stop requests. Without a companion it stays quiet, and the
+//  launcher works as before. Published properties change on the main queue.
+//
+
+import Combine
+import Foundation
+
+/// The host whose companion is wanted.
+struct SunlightHostRef: Equatable {
+    /// Sunshine's unique id, also the host's uuid in Moonlight.
+    let uuid: String
+    let name: String
+    let addresses: [String]
+}
+
+/// Something to tell the user: a toast, and a notification when the window isn't in front.
+enum SunlightNotice: Equatable {
+    case installFinished(String)
+    case installNeedsConfirmation(String, hint: String?)
+    case installExpired(String)
+    case installCancelled(String)
+    case uninstallFinished(String)
+    case gameStarted(String)
+    case unpaired(String)
+}
+
+/// Downloads by game, apart from the library because their progress changes every second.
+final class SunlightDownloads: ObservableObject {
+    @Published private(set) var items: [SunlightGameKey: SunlightDownload] = [:]
+
+    subscript(key: SunlightGameKey) -> SunlightDownload? {
+        items[key]
+    }
+
+    func replaceAll(_ downloads: [SunlightDownload]) {
+        let items = Dictionary(downloads.map { ($0.key, $0) }, uniquingKeysWith: { _, last in last })
+        if items != self.items {
+            self.items = items
+        }
+    }
+
+    func update(_ download: SunlightDownload) {
+        var download = download
+        // Progress events don't repeat the hint of the attention event.
+        if download.hint == nil, let previous = items[download.key], previous.installState == download.installState {
+            download.hint = previous.hint
+        }
+        if items[download.key] != download {
+            items[download.key] = download
+        }
+    }
+
+    func setState(_ state: String, for ref: SunlightGameRef) {
+        var download = items[ref.key] ?? SunlightDownload(provider: ref.provider, id: ref.id, name: ref.name)
+        download.state = state
+        update(download)
+    }
+
+    func remove(_ key: SunlightGameKey) {
+        if items[key] != nil {
+            items[key] = nil
+        }
+    }
+}
+
+final class SunlightCompanion: ObservableObject {
+    enum Status: Equatable {
+        /// No companion found for this host, and none paired.
+        case notFound
+        /// Found on the network, or its address typed, but not paired.
+        case found
+        case connecting
+        case connected
+        /// Paired, but it can't be reached right now.
+        case unreachable(String)
+    }
+
+    @Published private(set) var status: Status = .notFound
+    @Published private(set) var pairing = SunlightPairing()
+    @Published private(set) var record: SunlightRecord?
+    @Published private(set) var advertisement: SunlightAdvertisement?
+    @Published private(set) var info: SunlightInfo?
+    @Published private(set) var games: [SunlightGame] = []
+    @Published private(set) var providers: [String: SunlightProvider] = [:]
+    @Published private(set) var sessions: [String: SunlightSession] = [:]
+    @Published private(set) var pendingLaunch: SunlightPendingLaunch?
+    @Published private(set) var libraries: [SunlightLibrary] = []
+    /// Disks and their space, on servers with `libraries`.
+    @Published private(set) var disks: SunlightLibraries?
+    /// Games with their details, loaded when their page opens.
+    @Published private(set) var detailed: [SunlightGameKey: SunlightGame] = [:]
+    let downloads = SunlightDownloads()
+
+    var onNotice: ((SunlightNotice) -> Void)?
+    /// A game's artwork changed on the server.
+    var onArtworkChange: ((SunlightGameKey) -> Void)?
+
+    private(set) var client: SunlightClient?
+    private var host: SunlightHostRef?
+    private let store: SunlightStore
+    private let discovery: SunlightDiscovery
+    private var discoveryObserver: AnyCancellable?
+    private var stream: SunlightEventStream?
+    private var pairingTask: Task<Void, Never>?
+    private var connectTask: Task<Void, Never>?
+    private var libraryRefresh: DispatchWorkItem?
+    private var retryTimer: Timer?
+    /// Changes when the host or the pairing changes, so late answers are dropped.
+    private var generation = 0
+
+    init(store: SunlightStore = .shared, discovery: SunlightDiscovery = .shared) {
+        self.store = store
+        self.discovery = discovery
+    }
+
+    deinit {
+        stream?.stop()
+        pairingTask?.cancel()
+        connectTask?.cancel()
+        retryTimer?.invalidate()
+        if discoveryObserver != nil {
+            discovery.release()
+        }
+    }
+
+    var isPaired: Bool {
+        record?.isPaired == true
+    }
+
+    var isConnected: Bool {
+        status == .connected
+    }
+
+    /// The address to use: Bonjour's for the paired server, else the saved or typed one.
+    var endpoint: SunlightEndpoint? {
+        if record?.isManual == true, let endpoint = record?.endpoint {
+            return endpoint
+        }
+        return advertisement?.endpoint ?? record?.endpoint
+    }
+
+    var serverName: String? {
+        info?.name ?? record?.name ?? advertisement?.name
+    }
+
+    func provider(_ id: String) -> SunlightProvider? {
+        providers[id]
+    }
+
+    /// Whether the server has an addition listed in `features` of /v1/info.
+    func has(_ feature: String) -> Bool {
+        info?.has(feature) ?? false
+    }
+
+    /// Free and total space of the disks holding the libraries, each disk counted once.
+    var diskSpace: (free: Int64, total: Int64)? {
+        if let disks, let total = disks.totalBytes, total > 0 {
+            return (disks.freeBytes ?? 0, total)
+        }
+        // Without /v1/libraries, libraries on the same disk report the same numbers.
+        var seen = Set<[Int64]>()
+        var free: Int64 = 0
+        var total: Int64 = 0
+        for library in libraries {
+            guard let size = library.totalBytes, size > 0 else { continue }
+            let disk = [size, library.freeBytes ?? 0]
+            if seen.insert(disk).inserted {
+                free += library.freeBytes ?? 0
+                total += size
+            }
+        }
+        return total > 0 ? (free, total) : nil
+    }
+
+    func can(_ capability: String, _ key: SunlightGameKey) -> Bool {
+        providers[key.provider]?.can(capability) ?? false
+    }
+
+    /// The game started by `sunlight launch`, if any is running.
+    var activeSession: SunlightSession? {
+        sessions.values.filter(\.isActive).max { ($0.startedAt?.date ?? .distantPast) < ($1.startedAt?.date ?? .distantPast) }
+    }
+
+    func activeSession(for key: SunlightGameKey) -> SunlightSession? {
+        sessions.values.first { $0.key == key && $0.isActive }
+    }
+
+    // MARK: Host
+
+    /// Follows the launcher's host. Nil stops everything.
+    func setHost(_ host: SunlightHostRef?) {
+        if host?.uuid == self.host?.uuid {
+            self.host = host
+            matchAdvertisement()
+            return
+        }
+        disconnect()
+        generation += 1
+        self.host = host
+        pairing.reset()
+        record = host.flatMap { store.record(forHost: $0.uuid) }
+        advertisement = nil
+        guard host != nil else {
+            if discoveryObserver != nil {
+                discoveryObserver = nil
+                discovery.release()
+            }
+            updateStatus()
+            return
+        }
+        if discoveryObserver == nil {
+            discovery.retain()
+            discoveryObserver = discovery.$advertisements
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.matchAdvertisement() }
+        }
+        matchAdvertisement()
+        if isPaired {
+            connect()
+        }
+    }
+
+    func stop() {
+        setHost(nil)
+    }
+
+    private func matchAdvertisement() {
+        guard let host else { return }
+        let found: SunlightAdvertisement?
+        if let serverID = record?.serverID, let paired = discovery.advertisement(serverID: serverID) {
+            found = paired
+        } else {
+            found = discovery.advertisement(sunshineID: host.uuid, addresses: host.addresses)
+        }
+        if found != advertisement {
+            let previousEndpoint = endpoint
+            advertisement = found
+            if isPaired, record?.isManual != true, let endpoint = found?.endpoint, endpoint != record?.endpoint {
+                store.updateEndpoint(endpoint, forHost: host.uuid)
+                record = store.record(forHost: host.uuid)
+            }
+            // A paired companion that couldn't be reached was found, maybe at a new address.
+            if isPaired, endpoint != nil, endpoint != previousEndpoint || isUnreachable {
+                connect()
+            }
+        }
+        updateStatus()
+    }
+
+    private var isUnreachable: Bool {
+        if case .unreachable = status { return true }
+        return false
+    }
+
+    private func updateStatus() {
+        guard !isPaired else { return }
+        let newStatus: Status = host != nil && endpoint != nil ? .found : .notFound
+        if status != newStatus {
+            status = newStatus
+        }
+    }
+
+    // MARK: Connection
+
+    /// Connects to the paired companion: checks the token, loads the library and opens the event stream.
+    func connect() {
+        guard let host, let record, record.isPaired, let token = store.token(forHost: host.uuid) else {
+            if isPaired {
+                // Paired but the token is gone from the Keychain.
+                forgetLocally(notice: nil)
+            }
+            return
+        }
+        guard let endpoint else {
+            status = .unreachable(String(localized: "Sunlight wasn't found on the network."))
+            scheduleRetry()
+            return
+        }
+        disconnect()
+        let client: SunlightClient
+        do {
+            client = try SunlightClient(endpoint: endpoint, fingerprint: record.fingerprint, token: token)
+        } catch {
+            status = .unreachable(error.localizedDescription)
+            return
+        }
+        client.language = Self.language
+        self.client = client
+        status = .connecting
+        let generation = generation
+        connectTask = Task { [weak self] in
+            do {
+                let info = try await client.info()
+                guard info.paired != false else {
+                    throw SunlightError.unauthorized
+                }
+                async let providers = client.providers()
+                async let games = client.games()
+                async let downloads = client.downloads()
+                async let sessions = client.sessions()
+                let loaded = try await (providers, games, downloads, sessions)
+                let system = try? await client.system()
+                let disks = info.has("libraries") ? try? await client.libraries() : nil
+                await MainActor.run { [weak self] in
+                    guard let self, self.generation == generation else { return }
+                    self.info = info
+                    self.disks = disks
+                    self.providers = Dictionary(loaded.0.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                    self.games = loaded.1
+                    self.downloads.replaceAll(loaded.2)
+                    self.applySessions(loaded.3)
+                    self.libraries = system?.libraries ?? []
+                    self.status = .connected
+                    self.retryTimer?.invalidate()
+                    self.openEventStream(client)
+                }
+            } catch {
+                await MainActor.run { [weak self] in
+                    guard let self, self.generation == generation else { return }
+                    self.handle(error, retry: true)
+                }
+            }
+        }
+    }
+
+    private func disconnect() {
+        connectTask?.cancel()
+        connectTask = nil
+        stream?.stop()
+        stream = nil
+        libraryRefresh?.cancel()
+        retryTimer?.invalidate()
+        retryTimer = nil
+        client = nil
+    }
+
+    private func openEventStream(_ client: SunlightClient) {
+        stream?.stop()
+        let generation = generation
+        var hasOpened = false
+        let stream = SunlightEventStream(client: client, onEvent: { [weak self] event in
+            guard let self, self.generation == generation else { return }
+            self.handle(event)
+        }, onStatus: { [weak self] status in
+            guard let self, self.generation == generation, self.client === client else { return }
+            switch status {
+            case .open:
+                if hasOpened || self.status != .connected {
+                    // Back after a drop: what changed meanwhile isn't in the stream.
+                    self.status = .connected
+                    self.refreshLibrary()
+                }
+                hasOpened = true
+            case .waiting:
+                self.status = .unreachable(String(localized: "Reconnecting to Sunlight…"))
+            case .unauthorized:
+                self.forgetLocally(notice: .unpaired(SunlightError.unauthorized.localizedDescription))
+            case .connecting, .stopped:
+                break
+            }
+        })
+        self.stream = stream
+        stream.start()
+    }
+
+    private func scheduleRetry() {
+        retryTimer?.invalidate()
+        retryTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
+            guard let self, self.isPaired, !self.isConnected else { return }
+            self.connect()
+        }
+    }
+
+    /// 401: the server forgot this Mac. A changed certificate is treated the same way, for safety.
+    private func handle(_ error: Error, retry: Bool = false) {
+        switch error as? SunlightError {
+        case .unauthorized?, .certificateMismatch?:
+            forgetLocally(notice: .unpaired((error as? SunlightError)?.localizedDescription ?? ""))
+        default:
+            if retry {
+                status = .unreachable(error.localizedDescription)
+                scheduleRetry()
+            }
+        }
+    }
+
+    private static var language: String? {
+        Bundle.main.preferredLocalizations.first.map { String($0.prefix(2)) }
+    }
+
+    // MARK: Pairing
+
+    /// Shows a PIN and asks Sunlight to pair; the PC's owner approves it.
+    func startPairing() {
+        guard let host, let endpoint, !pairing.isActive else { return }
+        let client: SunlightClient
+        do {
+            // Pin the certificate announced with Bonjour, if any; otherwise trust the first answer.
+            let fingerprint = advertisement?.endpoint == endpoint ? advertisement?.fingerprint : nil
+            client = try SunlightClient(endpoint: endpoint, fingerprint: fingerprint, token: nil)
+        } catch {
+            pairing.start(pin: "")
+            pairing.requestFailed(.invalidAddress)
+            return
+        }
+        let pin = SunlightPairing.makePIN()
+        pairing.start(pin: pin)
+        let generation = generation
+        let isManual = record?.isManual == true
+        pairingTask = Task { [weak self] in
+            do {
+                let info = try await client.info()
+                let start = try await client.startPairing(name: Self.deviceName, pin: pin)
+                let presented = client.trust.presentedFingerprint
+                await self?.updatePairing(generation) { $0.requestAccepted(start, presentedFingerprint: presented) }
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    guard let self, await self.pairingIsWaiting(generation) else { return }
+                    await self.updatePairing(generation) { $0.tick() }
+                    do {
+                        let status = try await client.pairingStatus(start.pairId)
+                        await self.updatePairing(generation) { $0.statusReceived(status) }
+                    } catch let error as SunlightError {
+                        await self.updatePairing(generation) { $0.pollFailed(error) }
+                    }
+                    if case .approved(let token, let fingerprint, let serverID) = await self.pairingPhase(generation) {
+                        await MainActor.run {
+                            guard self.generation == generation, let fingerprint = fingerprint ?? presented else { return }
+                            self.store.savePairing(hostID: host.uuid, serverID: serverID ?? info.id, name: info.name,
+                                                   endpoint: endpoint, fingerprint: fingerprint, token: token, isManual: isManual)
+                            self.record = self.store.record(forHost: host.uuid)
+                            self.connect()
+                        }
+                        return
+                    }
+                }
+            } catch {
+                let failure = error as? SunlightError ?? .transport(error.localizedDescription)
+                await self?.updatePairing(generation) { $0.requestFailed(failure) }
+            }
+        }
+    }
+
+    func cancelPairing() {
+        pairingTask?.cancel()
+        pairingTask = nil
+        pairing.cancel()
+    }
+
+    /// Hides the result of a pairing that ended.
+    func dismissPairing() {
+        if !pairing.isActive {
+            pairing.reset()
+        }
+    }
+
+    private func updatePairing(_ generation: Int, _ change: @escaping (inout SunlightPairing) -> Void) async {
+        await MainActor.run {
+            guard self.generation == generation else { return }
+            change(&self.pairing)
+        }
+    }
+
+    private func pairingIsWaiting(_ generation: Int) async -> Bool {
+        await MainActor.run {
+            self.generation == generation && self.pairing.isActive
+        }
+    }
+
+    private func pairingPhase(_ generation: Int) async -> SunlightPairing.Phase? {
+        await MainActor.run {
+            self.generation == generation ? self.pairing.phase : nil
+        }
+    }
+
+    private static var deviceName: String {
+        Foundation.Host.current().localizedName ?? "Mac"
+    }
+
+    /// Forgets the pairing on this Mac, and on the server when it supports it.
+    func forget() {
+        if let client {
+            Task {
+                // Older servers don't have DELETE /v1/pair: the device stays listed there until revoked.
+                try? await client.unpair()
+            }
+        }
+        forgetLocally(notice: nil)
+    }
+
+    private func forgetLocally(notice: SunlightNotice?) {
+        guard let host else { return }
+        disconnect()
+        generation += 1
+        store.forgetPairing(hostID: host.uuid)
+        record = store.record(forHost: host.uuid)
+        info = nil
+        games = []
+        providers = [:]
+        sessions = [:]
+        pendingLaunch = nil
+        libraries = []
+        disks = nil
+        detailed = [:]
+        downloads.replaceAll([])
+        status = .notFound
+        updateStatus()
+        if let notice {
+            onNotice?(notice)
+        }
+    }
+
+    /// An address typed in Settings ("pc.local", "192.168.1.10:47900"), or nil to rely on Bonjour.
+    @discardableResult
+    func setManualAddress(_ text: String?) -> Bool {
+        guard let host else { return false }
+        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed.isEmpty {
+            store.setManualEndpoint(nil, forHost: host.uuid)
+        } else {
+            guard let endpoint = SunlightEndpoint(parsing: trimmed) else { return false }
+            store.setManualEndpoint(endpoint, forHost: host.uuid)
+        }
+        record = store.record(forHost: host.uuid)
+        if isPaired {
+            connect()
+        } else {
+            updateStatus()
+        }
+        return true
+    }
+
+    // MARK: Library
+
+    func refreshLibrary(rescan: Bool = false) {
+        guard let client else { return }
+        let generation = generation
+        let usesLibraries = has("libraries")
+        Task { [weak self] in
+            do {
+                let games = try await client.games(refresh: rescan)
+                let downloads = try? await client.downloads()
+                let sessions = try? await client.sessions()
+                let system = try? await client.system()
+                let disks = usesLibraries ? try? await client.libraries() : nil
+                await MainActor.run { [weak self] in
+                    guard let self, self.generation == generation else { return }
+                    if let disks, disks != self.disks {
+                        self.disks = disks
+                    }
+                    if games != self.games {
+                        self.games = games
+                    }
+                    if let downloads {
+                        self.downloads.replaceAll(downloads)
+                    }
+                    if let sessions {
+                        self.applySessions(sessions)
+                    }
+                    if let libraries = system?.libraries, libraries != self.libraries {
+                        self.libraries = libraries
+                    }
+                }
+            } catch {
+                await MainActor.run { [weak self] in
+                    guard let self, self.generation == generation else { return }
+                    self.handle(error)
+                }
+            }
+        }
+    }
+
+    /// Coalesces bursts of library.changed.
+    private func scheduleLibraryRefresh() {
+        libraryRefresh?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.refreshLibrary()
+        }
+        libraryRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+    }
+
+    /// Fetches one game again, after it changed.
+    func refreshGame(_ key: SunlightGameKey) {
+        guard let client else { return }
+        let generation = generation
+        let withDetails = detailed[key] != nil
+        Task { [weak self] in
+            do {
+                let game = try await client.game(key, details: withDetails)
+                await MainActor.run { [weak self] in
+                    guard let self, self.generation == generation else { return }
+                    self.replace(game)
+                    if withDetails {
+                        self.detailed[key] = game
+                    }
+                }
+            } catch SunlightError.api(404, _, _) {
+                await MainActor.run { [weak self] in
+                    guard let self, self.generation == generation else { return }
+                    self.games.removeAll { $0.key == key }
+                }
+            } catch {
+                await MainActor.run { [weak self] in
+                    guard let self, self.generation == generation else { return }
+                    self.handle(error)
+                }
+            }
+        }
+    }
+
+    /// Loads a game's description, screenshots and artwork for its page.
+    func loadDetails(_ key: SunlightGameKey) {
+        guard let client, detailed[key] == nil else { return }
+        let generation = generation
+        Task { [weak self] in
+            guard let game = try? await client.game(key) else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.generation == generation else { return }
+                self.detailed[key] = game
+                self.replace(game)
+            }
+        }
+    }
+
+    private func replace(_ game: SunlightGame) {
+        var game = game
+        // Keep the list free of details, which are large.
+        game.details = nil
+        if let index = games.firstIndex(where: { $0.key == game.key }) {
+            if games[index] != game {
+                let artworkChanged = games[index].artwork != game.artwork
+                games[index] = game
+                if artworkChanged {
+                    onArtworkChange?(game.key)
+                }
+            }
+        } else {
+            games.append(game)
+            games.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+    }
+
+    private func applySessions(_ list: SunlightSessionList) {
+        let sessions = Dictionary((list.sessions ?? []).filter(\.isActive).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        if sessions != self.sessions {
+            self.sessions = sessions
+        }
+        pendingLaunch = list.pending
+    }
+
+    // MARK: Actions
+
+    private func requireClient() throws -> SunlightClient {
+        guard let client, isConnected else {
+            throw SunlightError.transport(String(localized: "Sunlight isn't connected."))
+        }
+        return client
+    }
+
+    /// Runs a request, and handles a lost pairing.
+    private func perform<T>(_ request: @escaping (SunlightClient) async throws -> T) async throws -> T {
+        let client = try await MainActor.run { try self.requireClient() }
+        do {
+            return try await request(client)
+        } catch {
+            await MainActor.run { self.handle(error) }
+            throw error
+        }
+    }
+
+    func install(_ key: SunlightGameKey, library: String? = nil) async throws {
+        let download = try await perform { try await $0.install(key, library: library) }
+        await MainActor.run {
+            if let download {
+                self.downloads.update(download)
+            } else if let game = self.games.first(where: { $0.key == key }) {
+                self.downloads.update(SunlightDownload(provider: key.provider, id: key.id, name: game.name, state: SunlightInstallState.installRequested.rawValue))
+            }
+        }
+    }
+
+    func uninstall(_ key: SunlightGameKey) async throws {
+        try await perform { try await $0.uninstall(key) }
+        await MainActor.run {
+            let name = self.games.first { $0.key == key }?.name
+            self.downloads.setState(SunlightInstallState.uninstalling.rawValue, for: SunlightGameRef(provider: key.provider, id: key.id, name: name))
+        }
+    }
+
+    func cancelInstall(_ key: SunlightGameKey) async throws {
+        try await perform { try await $0.cancelInstall(key) }
+    }
+
+    func pause(_ key: SunlightGameKey) async throws {
+        try await perform { try await $0.pause(key) }
+    }
+
+    func resume(_ key: SunlightGameKey) async throws {
+        try await perform { try await $0.resume(key) }
+    }
+
+    func update(_ key: SunlightGameKey) async throws {
+        try await perform { try await $0.update(key) }
+    }
+
+    /// Queues the game; returns the Sunshine app to stream. `timeout`: how long Sunlight waits for the
+    /// stream, on servers with `launch_options` (2 minutes otherwise).
+    func launch(_ key: SunlightGameKey, timeout: Int?) async throws -> String {
+        let timeout = has("launch_options") ? timeout : nil
+        let response = try await perform { try await $0.launch(key, timeout: timeout) }
+        await MainActor.run {
+            self.pendingLaunch = response.pending
+        }
+        return response.sunshineApp ?? "Sunlight"
+    }
+
+    /// Drops the game queued for Sunlight's app, when the user gives up before the stream starts.
+    func cancelLaunch(_ key: SunlightGameKey) {
+        guard has("launch_options"), pendingLaunch?.key == key, let client else { return }
+        pendingLaunch = nil
+        Task {
+            try? await client.cancelLaunch(key)
+        }
+    }
+
+    /// Favorite and hidden marks, shared by every client of the PC (servers with `marks`).
+    func setMark(favorite: Bool? = nil, hidden: Bool? = nil, _ key: SunlightGameKey) async throws {
+        let marks: SunlightMarks
+        if let favorite {
+            marks = try await perform { try await $0.setFavorite(favorite, key) }
+        } else if let hidden {
+            marks = try await perform { try await $0.setHidden(hidden, key) }
+        } else {
+            return
+        }
+        await MainActor.run {
+            if let index = self.games.firstIndex(where: { $0.key == key }) {
+                self.games[index].favorite = marks.favorite ?? false
+                self.games[index].hidden = marks.hidden ?? false
+            }
+        }
+    }
+
+    func stop(_ key: SunlightGameKey) async throws {
+        try await perform { try await $0.stop(key) }
+    }
+
+    /// An image of the library: from the server (with the token) or a CDN.
+    func imageData(_ text: String) async throws -> Data {
+        guard let client, let url = client.resolve(text) else {
+            throw SunlightError.invalidAddress
+        }
+        return try await client.data(from: url)
+    }
+
+    // MARK: Events
+
+    private func name(of ref: SunlightGameRef) -> String {
+        ref.name ?? games.first { $0.key == ref.key }?.name ?? ref.id
+    }
+
+    private func handle(_ event: SunlightEvent) {
+        switch event.kind {
+        case .snapshot(let downloads, let sessions):
+            self.downloads.replaceAll(downloads)
+            applySessions(SunlightSessionList(sessions: sessions, pending: pendingLaunch))
+        case .download(let download, let attention):
+            downloads.update(download)
+            if attention {
+                onNotice?(.installNeedsConfirmation(download.name ?? name(of: SunlightGameRef(provider: download.provider, id: download.id)), hint: download.hint))
+            }
+        case .downloadState(let ref, _, let to):
+            if let to, to != SunlightInstallState.installed.rawValue, to != SunlightInstallState.notInstalled.rawValue {
+                downloads.setState(to, for: ref)
+            } else {
+                downloads.remove(ref.key)
+            }
+            refreshGame(ref.key)
+        case .installFinished(let ref):
+            downloads.remove(ref.key)
+            refreshGame(ref.key)
+            onNotice?(.installFinished(name(of: ref)))
+        case .installExpired(let ref):
+            downloads.remove(ref.key)
+            refreshGame(ref.key)
+            onNotice?(.installExpired(name(of: ref)))
+        case .installCancelled(let ref):
+            downloads.remove(ref.key)
+            refreshGame(ref.key)
+            onNotice?(.installCancelled(name(of: ref)))
+        case .uninstallRequested(let ref):
+            downloads.setState(SunlightInstallState.uninstalling.rawValue, for: ref)
+        case .uninstallFinished(let ref):
+            downloads.remove(ref.key)
+            refreshGame(ref.key)
+            onNotice?(.uninstallFinished(name(of: ref)))
+        case .libraryChanged:
+            scheduleLibraryRefresh()
+        case .artworkUpdated(let ref, let artwork):
+            if let artwork, let index = games.firstIndex(where: { $0.key == ref.key }) {
+                games[index].artwork = artwork
+                if detailed[ref.key] != nil {
+                    detailed[ref.key]?.artwork = artwork
+                }
+                onArtworkChange?(ref.key)
+            } else {
+                refreshGame(ref.key)
+            }
+        case .metadataUpdated(let ref):
+            refreshGame(ref.key)
+        case .launchRequested(let pending):
+            pendingLaunch = pending
+        case .launchCancelled(let pending):
+            if pending == nil || pending?.key == pendingLaunch?.key {
+                pendingLaunch = nil
+            }
+        case .sessionChanged(let type, let session):
+            if type == "game.stopped" || !session.isActive {
+                sessions[session.id] = nil
+            } else {
+                sessions[session.id] = session
+            }
+            if pendingLaunch?.key == session.key {
+                pendingLaunch = nil
+            }
+            if type == "game.started" {
+                onNotice?(.gameStarted(session.name ?? name(of: SunlightGameRef(provider: session.provider, id: session.gameId))))
+            }
+        case .pairingRequested:
+            break
+        case .marksUpdated(let marks):
+            let key = SunlightGameKey(provider: marks.provider, id: marks.id)
+            if let index = games.firstIndex(where: { $0.key == key }) {
+                // Omitted when false.
+                games[index].favorite = marks.favorite ?? false
+                games[index].hidden = marks.hidden ?? false
+            }
+        case .activityUpdated(let ref, let activity):
+            if let activity, let index = games.firstIndex(where: { $0.key == ref.key }) {
+                games[index].activity = activity
+                if let last = activity.lastPlayed, (games[index].lastPlayed?.date ?? .distantPast) < (last.date ?? .distantPast) {
+                    games[index].lastPlayed = last
+                }
+            } else {
+                refreshGame(ref.key)
+            }
+        case .other(let ref):
+            if let ref {
+                refreshGame(ref.key)
+            }
+        }
+    }
+}

@@ -120,6 +120,28 @@ final class SSEParserTests: XCTestCase {
         XCTAssertEqual(launch.key.id, "570")
     }
 
+    func testFeatureEvents() throws {
+        let cancelled = try XCTUnwrap(event("game.launch_cancelled", #"{"provider": "steam", "game_id": "570", "name": "Dota 2", "requested_at": "2026-11-28T10:00:00Z", "expires_at": "2026-11-28T10:02:00Z"}"#))
+        guard case .launchCancelled(let pending) = cancelled.kind else { return XCTFail() }
+        XCTAssertEqual(pending?.key, SunlightGameKey(provider: "steam", id: "570"))
+
+        // Marks are omitted when false.
+        let marks = try XCTUnwrap(event("marks.updated", #"{"provider": "steam", "id": "570", "name": "Dota 2", "favorite": true}"#))
+        guard case .marksUpdated(let mark) = marks.kind else { return XCTFail() }
+        XCTAssertEqual(mark.favorite, true)
+        XCTAssertNil(mark.hidden)
+
+        let activity = try XCTUnwrap(event("activity.updated", """
+        {"provider": "steam", "id": "570", "name": "Dota 2",
+         "activity": {"last_played": "2026-11-28T21:40:00Z", "last_session_seconds": 5400, "total_seconds": 72000, "sessions": 14},
+         "session": {"session_id": "40a478e645e7bc6f", "seconds": 5400, "end_reason": "exited"}}
+        """))
+        guard case .activityUpdated(let ref, let summary) = activity.kind else { return XCTFail() }
+        XCTAssertEqual(ref.key.id, "570")
+        XCTAssertEqual(summary?.totalSeconds, 72000)
+        XCTAssertEqual(summary?.sessions, 14)
+    }
+
     func testUnknownEventKeepsItsGame() throws {
         let unknown = try XCTUnwrap(event("game.teleported", #"{"provider": "steam", "id": "570", "planet": "Mars"}"#))
         guard case .other(let ref) = unknown.kind else { return XCTFail() }
