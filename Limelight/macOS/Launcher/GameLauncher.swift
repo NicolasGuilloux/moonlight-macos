@@ -75,9 +75,24 @@ final class GameLauncherModel: ObservableObject {
     @Published var shelfHeight: CGFloat = 220
     @Published var choosingArtwork = false
 
+    // Header drawn over the artwork, in place of the window toolbar.
+    @Published var hostName = ""
+    @Published var hostAddress = ""
+    @Published var desktopApp: TemporaryApp?
+    @Published var bigPictureApp: TemporaryApp?
+    @Published var runningApp: TemporaryApp?
+    @Published var searchText = ""
+    /// Incremented to move the keyboard focus to the search field.
+    @Published var searchFocusRequest = 0
+
     var onPlay: ((TemporaryApp) -> Void)?
     var onQuit: ((TemporaryApp) -> Void)?
     var onTogglePin: ((TemporaryApp) -> Void)?
+    var onBack: (() -> Void)?
+    var onSettings: (() -> Void)?
+    var onSearch: ((String) -> Void)?
+    /// Leaves the search field for the shelf.
+    var onEndSearch: (() -> Void)?
 
     private var hostCover: NSImage?
     private var loadTask: Task<Void, Never>?
@@ -188,8 +203,48 @@ final class GameLauncherPanel: NSObject {
         set { model.onTogglePin = newValue }
     }
 
+    @objc var onBack: (() -> Void)? {
+        get { model.onBack }
+        set { model.onBack = newValue }
+    }
+
+    @objc var onSettings: (() -> Void)? {
+        get { model.onSettings }
+        set { model.onSettings = newValue }
+    }
+
+    @objc var onSearch: ((String) -> Void)? {
+        get { model.onSearch }
+        set { model.onSearch = newValue }
+    }
+
+    @objc var onEndSearch: (() -> Void)? {
+        get { model.onEndSearch }
+        set { model.onEndSearch = newValue }
+    }
+
     /// Called when shelf covers should reload, after the API key or a game's match changed.
     @objc var onArtworkChanged: (() -> Void)?
+
+    @objc func setHost(name: String, address: String) {
+        model.hostName = name
+        model.hostAddress = address
+    }
+
+    /// The desktop and Steam Big Picture apps, shown as header buttons, and the running app.
+    @objc func setSystemApps(desktop: TemporaryApp?, bigPicture: TemporaryApp?, running: TemporaryApp?) {
+        model.desktopApp = desktop
+        model.bigPictureApp = bigPicture
+        model.runningApp = running
+    }
+
+    @objc func focusSearch() {
+        model.searchFocusRequest += 1
+    }
+
+    @objc func clearSearch() {
+        model.searchText = ""
+    }
 
     @objc var shelfHeight: CGFloat {
         get { model.shelfHeight }
@@ -266,8 +321,8 @@ final class GameLauncherPanel: NSObject {
 struct GameLauncherView: View {
     @ObservedObject var model: GameLauncherModel
 
-    /// Room for the window toolbar, which the content extends under.
-    private let toolbarHeight: CGFloat = 52
+    /// Height of the header drawn over the artwork, where the window toolbar would be.
+    private let toolbarHeight: CGFloat = LauncherHeader.height
 
     var body: some View {
         GeometryReader { geometry in
@@ -290,6 +345,7 @@ struct GameLauncherView: View {
                 }
             }
             .animation(.easeOut(duration: 0.25), value: model.focus.map { ObjectIdentifier($0.app) })
+            .overlay(LauncherHeader(model: model), alignment: .top)
         }
         .ignoresSafeArea()
         .sheet(isPresented: $model.choosingArtwork) {
@@ -351,6 +407,173 @@ private struct LauncherBackdrop: View {
             LinearGradient(colors: [Color(hex: 0x1E2A44), Color(hex: 0x3A1F4D)], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
+}
+
+/// Back button, host name, search and the Desktop, Big Picture and Settings buttons, over the artwork.
+private struct LauncherHeader: View {
+    static let height: CGFloat = 52
+    /// Room for the window's close, minimize and zoom buttons.
+    private static let windowButtonsWidth: CGFloat = 88
+
+    @ObservedObject var model: GameLauncherModel
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HeaderButton(symbol: "chevron.left", help: "Back to Hosts") {
+                model.onBack?()
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.hostName)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(model.hostAddress)
+                    .font(.system(size: 11))
+                    .opacity(0.7)
+            }
+            .foregroundColor(.white)
+            .lineLimit(1)
+            .allowsHitTesting(false)
+
+            Spacer(minLength: 16)
+
+            searchField
+
+            if let desktop = model.desktopApp {
+                systemAppButton(desktop, title: "Desktop", symbol: "desktopcomputer", runningSymbol: "desktopcomputer")
+            }
+            if let bigPicture = model.bigPictureApp {
+                systemAppButton(bigPicture, title: "Big Picture", symbol: "gamecontroller", runningSymbol: "gamecontroller.fill")
+            }
+
+            HeaderButton(symbol: "gearshape", help: "Settings") {
+                model.onSettings?()
+            }
+        }
+        .padding(.leading, Self.windowButtonsWidth)
+        .padding(.trailing, 14)
+        .frame(height: Self.height)
+        .background(
+            ZStack {
+                // Keeps the header readable over bright artwork.
+                LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Self.height * 2.2)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
+                WindowDragArea()
+            }
+        )
+        .onChange(of: model.searchFocusRequest) { _ in
+            searchFocused = true
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundColor(.white.opacity(0.7))
+            TextField("Search Games", text: Binding(
+                get: { model.searchText },
+                set: { newValue in
+                    model.searchText = newValue
+                    model.onSearch?(newValue)
+                }
+            ))
+            .textFieldStyle(.plain)
+            .foregroundColor(.white)
+            .focused($searchFocused)
+            .onSubmit {
+                searchFocused = false
+                model.onEndSearch?()
+            }
+            .onExitCommand {
+                model.searchText = ""
+                model.onSearch?("")
+                searchFocused = false
+                model.onEndSearch?()
+            }
+            if !model.searchText.isEmpty {
+                Button {
+                    model.searchText = ""
+                    model.onSearch?("")
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.white.opacity(0.7))
+                }
+                .buttonStyle(.plain)
+                .help("Clear Search")
+            }
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 10)
+        .frame(width: 220, height: 30)
+        .background(Capsule().fill(Color.black.opacity(searchFocused ? 0.45 : 0.3)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(searchFocused ? 0.45 : 0.18)))
+    }
+
+    /// Click to open or resume; right-click for a menu that can also quit. Green while running.
+    private func systemAppButton(_ app: TemporaryApp, title: String, symbol: String, runningSymbol: String) -> some View {
+        let running = model.runningApp === app
+        return HeaderButton(symbol: running ? runningSymbol : symbol,
+                            tint: running ? .green : .white,
+                            help: running ? "\(title) is running. Click to resume, or right-click to quit." : "Open \(title)") {
+            model.onPlay?(app)
+        }
+        .contextMenu {
+            Button(running ? "Resume \(title)" : "Open \(title)") {
+                model.onPlay?(app)
+            }
+            Button("Quit \(title)") {
+                model.onQuit?(app)
+            }
+            .disabled(!running)
+        }
+    }
+}
+
+private struct HeaderButton: View {
+    let symbol: String
+    var tint: Color = .white
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(tint)
+                .frame(width: 34, height: 30)
+                .background(Capsule().fill(Color.black.opacity(0.3)))
+                .overlay(Capsule().strokeBorder(tint == .white ? Color.white.opacity(0.18) : tint.opacity(0.7)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(LauncherButtonStyle())
+        .help(help)
+    }
+}
+
+/// Empty header space that moves the window when dragged and zooms it when double-clicked, like a title bar.
+private struct WindowDragArea: NSViewRepresentable {
+    final class DragView: NSView {
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 {
+                let action = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize"
+                if action == "Minimize" {
+                    window?.performMiniaturize(nil)
+                } else if action != "None" {
+                    window?.performZoom(nil)
+                }
+            } else {
+                window?.performDrag(with: event)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        DragView()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 private struct GameDetailsView: View {

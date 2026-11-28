@@ -32,13 +32,12 @@
 #import "DiscoveryWorker.h"
 #import "ConnectionHelper.h"
 
-@interface AppsViewController () <NSCollectionViewDataSource, NSCollectionViewDelegateFlowLayout, AppsViewControllerDelegate, AppAssetCallback, NSSearchFieldDelegate, NSMenuItemValidation>
+@interface AppsViewController () <NSCollectionViewDataSource, NSCollectionViewDelegateFlowLayout, AppsViewControllerDelegate, AppAssetCallback, NSMenuItemValidation>
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *cmsIdToId;
 @property (nonatomic, strong) NSArray<TemporaryApp *> *apps;
 @property (nonatomic, strong) TemporaryApp *runningApp;
 
 @property (nonatomic, strong) NSString *filterText;
-@property (nonatomic) NSSearchField *getSearchField;
 
 @property (nonatomic, strong) NSDictionary<NSString *, NSString *> *appNameToId;
 
@@ -56,6 +55,7 @@
 @property (nonatomic, strong) NSLayoutConstraint *shelfHeightConstraint;
 @property (nonatomic, strong) TemporaryApp *focusedApp;
 @property (nonatomic, strong) NSCache<NSString *, NSImage *> *steamGridCoverCache;
+@property (nonatomic, strong) NSToolbar *savedToolbar;
 
 @end
 
@@ -138,6 +138,18 @@ const CGFloat scaleBase = 1.125;
     self.launcherPanel.onArtworkChanged = ^{
         [weakSelf reloadCovers];
     };
+    self.launcherPanel.onBack = ^{
+        [weakSelf transitionToHostsVC];
+    };
+    self.launcherPanel.onSettings = ^{
+        [NSApp sendAction:NSSelectorFromString(@"showPreferences:") to:nil from:weakSelf];
+    };
+    self.launcherPanel.onSearch = ^(NSString *text) {
+        [weakSelf searchWithText:text];
+    };
+    self.launcherPanel.onEndSearch = ^{
+        [weakSelf.view.window makeFirstResponder:weakSelf.collectionView];
+    };
 }
 
 - (void)viewWillAppear {
@@ -153,10 +165,9 @@ const CGFloat scaleBase = 1.125;
 #pragma clang diagnostic pop
 
 
-    self.getSearchField.delegate = self;
-    self.getSearchField.placeholderString = @"Search Apps";
-
-    [self installLauncherAppToolbarItems];
+    [self.launcherPanel setHostWithName:self.host.name address:self.host.activeAddress ?: @""];
+    [self updateSystemApps];
+    [self enterLauncherChrome];
 }
 
 - (void)viewDidAppear {
@@ -181,7 +192,7 @@ const CGFloat scaleBase = 1.125;
 
 - (void)transitionToHostsVC {
     [[NSNotificationCenter defaultCenter] removeObserver:self.windowDidBecomeKeyObserver];
-    [self removeLauncherAppToolbarItems];
+    [self exitLauncherChrome];
     
     [self.parentViewController.view.window makeFirstResponder:nil];
     
@@ -233,12 +244,8 @@ const CGFloat scaleBase = 1.125;
 #pragma mark - NSResponder
 
 - (BOOL)validateMenuItem:(NSMenuItem *)menuItem {
-    SEL action = menuItem.action;
-    if (action == @selector(openDesktopApp:) || action == @selector(quitDesktopApp:)) {
-        return [self validateLauncherAppMenuItem:menuItem app:[self desktopApp]];
-    }
-    if (action == @selector(openBigPictureApp:) || action == @selector(quitBigPictureApp:)) {
-        return [self validateLauncherAppMenuItem:menuItem app:[self bigPictureApp]];
+    if (menuItem.action == @selector(filterList:)) {
+        return YES;
     }
 
     // Forward validate to collectionView, because for some reason it doesn't get called
@@ -417,16 +424,6 @@ const CGFloat scaleBase = 1.125;
 }
 
 
-#pragma mark - NSSearchFieldDelegate
-
-- (void)controlTextDidChange:(NSNotification *)obj {
-    self.filterText = ((NSTextField *)obj.object).stringValue;
-    [self displayApps];
-    [self.collectionView reloadData];
-    [self selectFocusedAppIfNeeded];
-}
-
-
 #pragma mark - AppsViewControllerDelegate
 
 - (void)openApp:(TemporaryApp *)app {
@@ -572,10 +569,7 @@ const CGFloat scaleBase = 1.125;
     [self updateLauncherFocus];
 }
 
-#pragma mark - Desktop and Big Picture
-
-static NSString *const DesktopToolbarItemIdentifier = @"DesktopToolbarItem";
-static NSString *const BigPictureToolbarItemIdentifier = @"BigPictureToolbarItem";
+#pragma mark - Header
 
 - (TemporaryApp *)desktopApp {
     return [GameLauncherPanel desktopAppIn:self.host.appList.allObjects];
@@ -585,117 +579,49 @@ static NSString *const BigPictureToolbarItemIdentifier = @"BigPictureToolbarItem
     return [GameLauncherPanel bigPictureAppIn:self.host.appList.allObjects];
 }
 
-- (IBAction)openDesktopApp:(id)sender {
-    TemporaryApp *app = [self desktopApp];
-    if (app != nil) {
-        [self openApp:app];
-    }
+/// The header buttons for the desktop and Steam Big Picture, which aren't on the shelf.
+- (void)updateSystemApps {
+    [self.launcherPanel setSystemAppsWithDesktop:[self desktopApp] bigPicture:[self bigPictureApp] running:self.runningApp];
 }
 
-- (IBAction)quitDesktopApp:(id)sender {
-    TemporaryApp *app = [self desktopApp];
-    if (app != nil && app == self.runningApp) {
-        [self quitApp:app completion:nil];
-    }
-}
-
-- (IBAction)openBigPictureApp:(id)sender {
-    TemporaryApp *app = [self bigPictureApp];
-    if (app != nil) {
-        [self openApp:app];
-    }
-}
-
-- (IBAction)quitBigPictureApp:(id)sender {
-    TemporaryApp *app = [self bigPictureApp];
-    if (app != nil && app == self.runningApp) {
-        [self quitApp:app completion:nil];
-    }
-}
-
-- (BOOL)validateLauncherAppMenuItem:(NSMenuItem *)menuItem app:(TemporaryApp *)app {
-    if (app == nil) {
-        return NO;
-    }
-    BOOL running = app == self.runningApp;
-    if (menuItem.action == @selector(quitDesktopApp:) || menuItem.action == @selector(quitBigPictureApp:)) {
-        return running;
-    }
-    NSString *label = menuItem.action == @selector(openDesktopApp:) ? @"Desktop" : @"Big Picture";
-    menuItem.title = [NSString stringWithFormat:running ? @"Resume %@" : @"Open %@", label];
-    return YES;
-}
-
-/// Adds the Desktop and Big Picture buttons before the Settings button, for the apps this host has,
-/// and hides Add Host, which does nothing here.
-- (void)installLauncherAppToolbarItems {
+/// The launcher draws its own header over the artwork, so the window shows an empty, transparent toolbar
+/// instead of its own. The empty toolbar keeps the window buttons where they are with a toolbar.
+- (void)enterLauncherChrome {
     NSWindow *window = self.parentViewController.view.window;
-    NSToolbar *toolbar = window.toolbar;
-    if (toolbar == nil) {
+    if (window == nil || self.savedToolbar != nil) {
         return;
     }
-    if (@available(macOS 15.0, *)) {
-        [window moonlight_toolbarItemForIdentifier:@"AddHostToolbarItem"].hidden = YES;
-    }
-
-    NSMutableArray<NSString *> *identifiers = [NSMutableArray array];
-    if ([self desktopApp] != nil) {
-        [identifiers addObject:DesktopToolbarItemIdentifier];
-    }
-    if ([self bigPictureApp] != nil) {
-        [identifiers addObject:BigPictureToolbarItemIdentifier];
-    }
-    for (NSString *identifier in identifiers) {
-        if ([window moonlight_toolbarItemForIdentifier:identifier] != nil) {
-            continue;
-        }
-        NSUInteger index = [toolbar.items indexOfObjectPassingTest:^BOOL(NSToolbarItem *item, NSUInteger idx, BOOL *stop) {
-            return [item.itemIdentifier isEqualToString:@"PreferencesToolbarItem"];
-        }];
-        [toolbar insertItemWithItemIdentifier:identifier atIndex:index == NSNotFound ? toolbar.items.count : index];
-    }
-    [self updateLauncherAppToolbarItems];
+    self.savedToolbar = window.toolbar;
+    NSToolbar *emptyToolbar = [[NSToolbar alloc] initWithIdentifier:@"LauncherToolbar"];
+    emptyToolbar.allowsUserCustomization = NO;
+    window.toolbar = emptyToolbar;
+    window.titlebarAppearsTransparent = YES;
+    window.titleVisibility = NSWindowTitleHidden;
+    window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
 }
 
-- (void)removeLauncherAppToolbarItems {
+- (void)exitLauncherChrome {
     NSWindow *window = self.parentViewController.view.window;
-    NSToolbar *toolbar = window.toolbar;
-    for (NSInteger index = toolbar.items.count - 1; index >= 0; index--) {
-        NSString *identifier = toolbar.items[index].itemIdentifier;
-        if ([identifier isEqualToString:DesktopToolbarItemIdentifier] || [identifier isEqualToString:BigPictureToolbarItemIdentifier]) {
-            [toolbar removeItemAtIndex:index];
-        }
+    if (window == nil || self.savedToolbar == nil) {
+        return;
     }
-    if (@available(macOS 15.0, *)) {
-        [window moonlight_toolbarItemForIdentifier:@"AddHostToolbarItem"].hidden = NO;
-    }
+    window.toolbar = self.savedToolbar;
+    self.savedToolbar = nil;
+    window.titlebarAppearsTransparent = NO;
+    window.titleVisibility = NSWindowTitleVisible;
+    window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleAutomatic;
 }
 
-/// Shows which of the two is running: a filled symbol and a "Resume" tooltip.
-- (void)updateLauncherAppToolbarItems {
-    NSWindow *window = self.parentViewController.view.window;
-    NSArray *entries = @[
-        @[DesktopToolbarItemIdentifier, @"Desktop", @"desktopcomputer", [self desktopApp] ?: [NSNull null]],
-        @[BigPictureToolbarItemIdentifier, @"Big Picture", @"gamecontroller", [self bigPictureApp] ?: [NSNull null]],
-    ];
-    for (NSArray *entry in entries) {
-        NSToolbarItem *item = [window moonlight_toolbarItemForIdentifier:entry[0]];
-        if (item == nil) {
-            continue;
-        }
-        BOOL running = entry[3] != [NSNull null] && entry[3] == self.runningApp;
-        NSString *label = entry[1];
-        NSString *symbol = running ? [entry[2] stringByAppendingString:@".fill"] : entry[2];
-        NSImage *image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:label]
-            ?: [NSImage imageWithSystemSymbolName:entry[2] accessibilityDescription:label];
-        if (running) {
-            NSImageSymbolConfiguration *configuration = [NSImageSymbolConfiguration configurationWithHierarchicalColor:NSColor.systemGreenColor];
-            image = [image imageWithSymbolConfiguration:configuration];
-        }
-        item.image = image;
-        item.toolTip = running ? [NSString stringWithFormat:@"%@ is running. Click to resume, or press and hold to quit.", label]
-                               : [NSString stringWithFormat:@"Open %@. Press and hold for more.", label];
-    }
+/// Edit > Find focuses the launcher's search field.
+- (IBAction)filterList:(id)sender {
+    [self.launcherPanel focusSearch];
+}
+
+- (void)searchWithText:(NSString *)text {
+    self.filterText = text;
+    [self displayApps];
+    [self.collectionView reloadData];
+    [self selectFocusedAppIfNeeded];
 }
 
 #pragma mark - NSCollectionViewDelegate
@@ -751,7 +677,7 @@ static NSString *const BigPictureToolbarItemIdentifier = @"BigPictureToolbarItem
     [self redrawCellAtOldPath:[self indexPathForApp:oldApp]];
     [self redrawCellAtNewPath:[self indexPathForApp:runningApp]];
     [self updateLauncherFocus];
-    [self updateLauncherAppToolbarItems];
+    [self updateSystemApps];
 }
 
 static const CGFloat runningAnimationDuration = 1.0;
@@ -814,10 +740,6 @@ static const CGFloat runningAnimationDuration = 1.0;
 
 
 #pragma mark - Helpers
-
-- (NSSearchField *)getSearchField {
-    return [self.parentViewController.view.window moonlight_searchFieldInToolbar];
-}
 
 - (NSIndexPath *)indexPathForApp:(TemporaryApp *)app {
     if (app != nil) {
@@ -1025,6 +947,7 @@ static const CGFloat runningAnimationDuration = 1.0;
             dispatch_async(dispatch_get_main_queue(), ^{
                 NSArray<TemporaryApp *> *newItems = [self fetchApps];
                 [self updateCollectionViewDataWithOld:oldItems new:newItems];
+                [self updateSystemApps];
             });
         }
     });
