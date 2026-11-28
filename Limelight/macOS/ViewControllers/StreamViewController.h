@@ -24,6 +24,8 @@ struct Resolution {
 @interface StreamViewController : NSViewController
 @property (nonatomic, strong) TemporaryApp *app;
 @property (nonatomic, weak) id<AppsViewControllerDelegate> delegate;
+/// Moonshine: bitrate for this stream in kbps, 0 to use the settings.
+@property (nonatomic) NSInteger bitrateOverrideKbps;
 
 + (struct Resolution)getResolution;
 @end

@@ -35,8 +35,8 @@ typedef enum : NSUInteger {
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification {
     [self createMainWindow];
-    
-    self.controllerNavigation = [[ControllerNavigation alloc] init];
+
+    // Moonshine reads the controllers itself (Gamepad.swift).
 }
 
 - (void)applicationWillFinishLaunching:(NSNotification *)notification {
@@ -59,10 +59,9 @@ typedef enum : NSUInteger {
 }
 
 - (void)createMainWindow {
-    NSWindowController *mainWC = [NSStoryboard.mainStoryboard instantiateControllerWithIdentifier:@"MainWindowController"];
-    mainWC.window.frameAutosaveName = @"Main Window";
-    [mainWC.window setMinSize:NSMakeSize(650, 350)];
-    
+    // Moonshine: the controller-first library replaces Moonlight's host and app grids.
+    NSWindowController *mainWC = [MoonshineRoot makeWindowController];
+
     [mainWC showWindow:self];
     [mainWC.window makeKeyAndOrderFront:nil];
 }
