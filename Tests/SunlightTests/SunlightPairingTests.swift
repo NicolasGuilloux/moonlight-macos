@@ -178,7 +178,7 @@ final class SunlightPairingTests: XCTestCase {
 
     // MARK: Store
 
-    func testStoreRemembersPairingAndForgetsIt() throws {
+    func testStoreRemembersPairingAndForgetsIt() async throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "SunlightPairingTests-\(UUID().uuidString)"))
         let tokens = SunlightMemoryTokens()
         let store = SunlightStore(defaults: defaults, tokens: tokens)
@@ -186,22 +186,25 @@ final class SunlightPairingTests: XCTestCase {
 
         store.savePairing(hostID: "host", serverID: "srv", name: "PC", endpoint: SunlightEndpoint(host: "10.0.0.2"), fingerprint: "AB", token: "tok", isManual: false)
         XCTAssertEqual(store.record(forHost: "host")?.fingerprint, "ab")
-        XCTAssertEqual(store.token(forHost: "host"), "tok")
+        let token = await store.loadToken(forHost: "host")
+        XCTAssertEqual(token, "tok")
 
         store.updateEndpoint(SunlightEndpoint(host: "10.0.0.3"), forHost: "host")
         XCTAssertEqual(store.record(forHost: "host")?.endpoint?.host, "10.0.0.3")
 
         store.forgetPairing(hostID: "host")
         XCTAssertNil(store.record(forHost: "host"))
+        await store.waitForKeychain()
         XCTAssertNil(tokens.token(for: "srv"))
     }
 
-    func testStoreKeepsManualAddressAfterForgetting() throws {
+    func testStoreKeepsManualAddressAfterForgetting() async throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "SunlightPairingTests-\(UUID().uuidString)"))
         let store = SunlightStore(defaults: defaults, tokens: SunlightMemoryTokens())
         store.setManualEndpoint(SunlightEndpoint(host: "pc.local", port: 48000), forHost: "host")
         XCTAssertEqual(store.record(forHost: "host")?.isManual, true)
-        XCTAssertNil(store.token(forHost: "host"))
+        let token = await store.loadToken(forHost: "host")
+        XCTAssertNil(token)
 
         store.savePairing(hostID: "host", serverID: "srv", name: nil, endpoint: SunlightEndpoint(host: "pc.local", port: 48000), fingerprint: "ab", token: "t", isManual: true)
         store.forgetPairing(hostID: "host")

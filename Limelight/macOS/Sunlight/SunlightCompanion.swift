@@ -274,33 +274,39 @@ final class SunlightCompanion: ObservableObject {
 
     // MARK: Connection
 
-    /// Connects to the paired companion: checks the token, loads the library and opens the event stream.
+    /// Connects to the paired companion: reads the token, checks it, loads the library and opens the event stream.
+    /// The token is read in the background: the Keychain may wait on a prompt, shown as connecting meanwhile.
     func connect() {
-        guard let host, let record, record.isPaired, let token = store.token(forHost: host.uuid) else {
-            if isPaired {
-                // Paired but the token is gone from the Keychain.
-                forgetLocally(notice: nil)
-            }
-            return
-        }
+        guard let host, let record, record.isPaired else { return }
         guard let endpoint else {
             status = .unreachable(String(localized: "Sunlight wasn't found on the network."))
             scheduleRetry()
             return
         }
         disconnect()
-        let client: SunlightClient
-        do {
-            client = try SunlightClient(endpoint: endpoint, fingerprint: record.fingerprint, token: token)
-        } catch {
-            status = .unreachable(error.localizedDescription)
-            return
-        }
-        client.language = Self.language
-        self.client = client
         status = .connecting
         let generation = generation
+        let store = store
         connectTask = Task { [weak self] in
+            let token = await store.loadToken(forHost: host.uuid)
+            let client: SunlightClient? = await MainActor.run { [weak self] in
+                guard let self, !Task.isCancelled, self.generation == generation else { return nil }
+                guard let token else {
+                    // Paired but the token is gone from the Keychain.
+                    self.forgetLocally(notice: nil)
+                    return nil
+                }
+                do {
+                    let client = try SunlightClient(endpoint: endpoint, fingerprint: record.fingerprint, token: token)
+                    client.language = Self.language
+                    self.client = client
+                    return client
+                } catch {
+                    self.status = .unreachable(error.localizedDescription)
+                    return nil
+                }
+            }
+            guard let client else { return }
             do {
                 let info = try await client.info()
                 guard info.paired != false else {

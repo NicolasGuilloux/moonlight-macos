@@ -88,6 +88,13 @@ final class SunlightStore {
     private static let key = "sunlightCompanions"
     private let defaults: UserDefaults
     private let tokens: SunlightTokenStore
+    /// The Keychain can wait on a prompt for as long as the user takes, as when the item's access list doesn't
+    /// name this build of the app: it's only used on this queue, never on the main thread. Being serial, the
+    /// queue keeps reads after the writes before them.
+    private let keychainQueue = DispatchQueue(label: "com.moonshine.Sunlight.keychain", qos: .userInitiated)
+    /// Tokens read or saved, by server id, so a reconnection doesn't read the Keychain again. Only used on
+    /// `keychainQueue`.
+    private var cachedTokens: [String: String] = [:]
 
     init(defaults: UserDefaults = .standard, tokens: SunlightTokenStore = SunlightKeychain()) {
         self.defaults = defaults
@@ -111,24 +118,49 @@ final class SunlightStore {
         defaults.set(all, forKey: Self.key)
     }
 
-    func token(forHost hostID: String) -> String? {
+    /// The token of a paired companion, read off the calling thread.
+    func loadToken(forHost hostID: String) async -> String? {
         guard let record = record(forHost: hostID), record.isPaired, let serverID = record.serverID else {
             return nil
         }
-        return tokens.token(for: serverID)
+        return await withCheckedContinuation { continuation in
+            keychainQueue.async { [self] in
+                if let token = cachedTokens[serverID] {
+                    continuation.resume(returning: token)
+                    return
+                }
+                let token = tokens.token(for: serverID)
+                cachedTokens[serverID] = token
+                continuation.resume(returning: token)
+            }
+        }
     }
 
-    /// Saves a successful pairing.
+    /// Waits for the Keychain reads and writes started before.
+    func waitForKeychain() async {
+        await withCheckedContinuation { continuation in
+            keychainQueue.async { continuation.resume() }
+        }
+    }
+
+    private func writeToken(_ token: String?, for serverID: String) {
+        keychainQueue.async { [self] in
+            cachedTokens[serverID] = token
+            tokens.setToken(token, for: serverID)
+        }
+    }
+
+    /// Saves a successful pairing. The token is written in the background.
     func savePairing(hostID: String, serverID: String, name: String?, endpoint: SunlightEndpoint, fingerprint: String, token: String, isManual: Bool) {
-        tokens.setToken(token, for: serverID)
+        writeToken(token, for: serverID)
         save(SunlightRecord(serverID: serverID, name: name, endpoint: endpoint, fingerprint: fingerprint.lowercased(), isManual: isManual), forHost: hostID)
     }
 
-    /// Forgets the token and the pinned certificate; keeps an address typed by hand.
+    /// Forgets the token (in the background) and the pinned certificate; keeps an address typed by hand.
     func forgetPairing(hostID: String) {
         guard let record = record(forHost: hostID) else { return }
         if let serverID = record.serverID {
-            tokens.setToken(nil, for: serverID)
+            writeToken(nil, for: serverID)
         }
         if record.isManual, let endpoint = record.endpoint {
             save(SunlightRecord(endpoint: endpoint, isManual: true), forHost: hostID)
