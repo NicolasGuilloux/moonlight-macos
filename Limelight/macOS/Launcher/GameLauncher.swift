@@ -143,17 +143,20 @@ final class GameLauncherModel: ObservableObject {
 
     /// Reloads the artwork of the focused game, after the key or its match changed.
     func reloadArtwork() {
-        game = nil
-        hero = nil
-        logo = nil
-        cover = hostCover
-        loadArtwork()
+        // The current artwork stays until the new one is loaded, instead of flashing the host's box art.
+        loadArtwork(keepingCurrent: true)
     }
 
-    private func loadArtwork() {
+    private func loadArtwork(keepingCurrent: Bool = false) {
         loadTask?.cancel()
         guard let focus, SteamGridDBKey.isSet, !focus.title.isSystemApp else {
             isLoadingArtwork = false
+            if keepingCurrent {
+                game = nil
+                hero = nil
+                logo = nil
+                cover = hostCover
+            }
             return
         }
         let title = focus.title
@@ -177,9 +180,7 @@ final class GameLauncherModel: ObservableObject {
                     self.game = artwork?.game
                     self.hero = images.0
                     self.logo = images.1
-                    if let grid = images.2 {
-                        self.cover = grid
-                    }
+                    self.cover = images.2 ?? self.hostCover
                     self.isLoadingArtwork = false
                 }
             }

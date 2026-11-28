@@ -93,17 +93,33 @@ struct GameCustomizationView: View {
     /// The game the artwork comes from: the automatic match or the chosen game.
     @SwiftUI.State private var game: SteamGridDBGame?
     @SwiftUI.State private var loadingGame = true
-    @SwiftUI.State private var choices: [SteamGridDBArtKind: ImageChoice] = [:]
+    @SwiftUI.State private var choices: [SteamGridDBArtKind: ImageChoice]
     @SwiftUI.State private var tab: Tab = .general
-
-    private let saved: GameCustomization
+    /// Until the game is loaded, the choices are the saved ones, for the game they were saved for.
+    @SwiftUI.State private var restoredGameId: Int?
+    @SwiftUI.State private var hasLoadedGame = false
+    /// Only the latest game lookup applies.
+    @SwiftUI.State private var loadToken = 0
 
     init(target: CustomizeTarget, dismiss: @escaping () -> Void) {
         self.target = target
         self.dismiss = dismiss
         let saved = GameCustomizationStore.customization(for: target.title)
-        self.saved = saved
         _name = SwiftUI.State(initialValue: saved.displayName ?? "")
+        // Restore the saved choices right away, so saving before the game is loaded keeps them.
+        var choices: [SteamGridDBArtKind: ImageChoice] = [:]
+        var gameId: Int?
+        for kind in SteamGridDBArtKind.allCases {
+            guard let image = saved.images[kind.rawValue] else { continue }
+            gameId = image.gameId
+            if image.imageId == 0 {
+                choices[kind] = ImageChoice.none
+            } else if let url = image.url {
+                choices[kind] = .image(SteamGridDBImage(id: image.imageId, url: url, thumb: nil, width: nil, height: nil))
+            }
+        }
+        _choices = SwiftUI.State(initialValue: choices)
+        _restoredGameId = SwiftUI.State(initialValue: gameId)
         let overrideId = SteamGridDBService.shared.overrideId(for: target.title)
         _match = SwiftUI.State(initialValue: overrideId == 0 ? .hostArtwork : .automatic)
     }
@@ -135,12 +151,14 @@ struct GameCustomizationView: View {
             HStack {
                 Button("Reset All") {
                     name = ""
-                    if match != .automatic {
+                    choices = [:]
+                    restoredGameId = nil
+                    if match != .automatic || game != nil {
                         match = .automatic
                         game = nil
+                        hasLoadedGame = true
                         loadGame()
                     }
-                    choices = [:]
                 }
                 .help(Text("Use the host's name and the automatic artwork"))
                 Spacer()
@@ -196,9 +214,13 @@ struct GameCustomizationView: View {
                         .fixedSize()
                     }
                     MatchSearch(initialQuery: target.title.searchName, current: game) { chosen in
+                        // Choosing the current game again keeps its artwork choices.
+                        if chosen.id != game?.id {
+                            choices = [:]
+                        }
                         match = .game(chosen)
                         game = chosen
-                        choices = [:]
+                        restoredGameId = nil
                     }
                 }
             }
@@ -235,11 +257,13 @@ struct GameCustomizationView: View {
                 match = .automatic
                 game = nil
                 choices = [:]
+                restoredGameId = nil
                 loadGame()
             case 2:
                 match = .hostArtwork
                 game = nil
                 choices = [:]
+                restoredGameId = nil
             default:
                 break
             }
@@ -261,31 +285,29 @@ struct GameCustomizationView: View {
             return
         }
         loadingGame = true
+        loadToken += 1
+        let token = loadToken
         let title = target.title
-        let isInitialLoad = choices.isEmpty && game == nil
+        let isInitialLoad = !hasLoadedGame
         // The first time, show the current match, chosen or automatic; afterwards, what "Automatic" picks.
         let overrideId = SteamGridDBService.shared.overrideId(for: title)
         let initialOverride = isInitialLoad && overrideId != nil && overrideId != 0
         Task {
             let found = await SteamGridDBService.shared.game(for: title, usingOverride: initialOverride)
             await MainActor.run {
+                guard token == loadToken else { return }
                 loadingGame = false
+                hasLoadedGame = true
                 guard match != .hostArtwork else { return }
                 game = found
                 if initialOverride, let found {
                     match = .game(found)
                 }
-                if isInitialLoad, let found {
-                    // Restore the saved choices for this game.
-                    for kind in SteamGridDBArtKind.allCases {
-                        guard let image = saved.images[kind.rawValue], image.gameId == found.id else { continue }
-                        if image.imageId == 0 {
-                            choices[kind] = ImageChoice.none
-                        } else if let url = image.url {
-                            choices[kind] = .image(SteamGridDBImage(id: image.imageId, url: url, thumb: nil, width: nil, height: nil))
-                        }
-                    }
+                if isInitialLoad, let restored = restoredGameId, found?.id != restored {
+                    // The saved choices belong to a game that no longer matches.
+                    choices = [:]
                 }
+                restoredGameId = nil
             }
         }
     }
@@ -297,15 +319,17 @@ struct GameCustomizationView: View {
         if !trimmed.isEmpty && trimmed != title.raw {
             customization.displayName = trimmed
         }
-        if let game = artworkGame {
+        // While the game is still loading, the choices are the saved ones, for the game they were saved for.
+        let gameId = artworkGame?.id ?? (match == .hostArtwork ? nil : restoredGameId)
+        if let gameId {
             for (kind, choice) in choices {
                 switch choice {
                 case .automatic:
                     break
                 case .none:
-                    customization.images[kind.rawValue] = .init(gameId: game.id, imageId: 0, url: nil)
+                    customization.images[kind.rawValue] = .init(gameId: gameId, imageId: 0, url: nil)
                 case .image(let image):
-                    customization.images[kind.rawValue] = .init(gameId: game.id, imageId: image.id, url: image.url)
+                    customization.images[kind.rawValue] = .init(gameId: gameId, imageId: image.id, url: image.url)
                 }
             }
         }

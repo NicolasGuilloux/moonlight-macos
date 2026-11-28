@@ -55,6 +55,10 @@
 @property (nonatomic, strong) NSLayoutConstraint *shelfHeightConstraint;
 @property (nonatomic, strong) TemporaryApp *focusedApp;
 @property (nonatomic, strong) NSCache<NSString *, NSImage *> *steamGridCoverCache;
+/// Covers shown before the artwork changed, kept on screen until their replacement is loaded.
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSImage *> *staleCovers;
+/// Incremented when the artwork changes, so cover loads started before are ignored.
+@property (nonatomic) NSUInteger coverGeneration;
 
 // Loading the host's games: shown in place of the launcher while there are none to show.
 @property (nonatomic) BOOL loadingApps;
@@ -81,6 +85,7 @@ const CGFloat scaleBase = 1.125;
     self.cmsIdToId = [NSMutableDictionary dictionary];
     self.boxArtCache = [[NSCache alloc] init];
     self.steamGridCoverCache = [[NSCache alloc] init];
+    self.staleCovers = [NSMutableDictionary dictionary];
 
     [self setUpLauncher];
 
@@ -373,7 +378,7 @@ const CGFloat scaleBase = 1.125;
         [self loadSteamGridCoverForApp:app];
     }
 
-    NSImage *fastCacheImage = steamGridCover ?: [self.boxArtCache objectForKey:app.id];
+    NSImage *fastCacheImage = steamGridCover ?: self.staleCovers[app.id] ?: [self.boxArtCache objectForKey:app.id];
     [self showCover:fastCacheImage onItem:item animated:NO];
     if (fastCacheImage == nil) {
         
@@ -384,7 +389,7 @@ const CGFloat scaleBase = 1.125;
                 dispatch_async(dispatch_get_main_queue(), ^{
                     [self.boxArtCache setObject:cacheImage forKey:app.id];
                     // The cell may show another app by now, and a SteamGridDB cover that arrived first wins.
-                    if (item.app == app && [self.steamGridCoverCache objectForKey:app.id] == nil) {
+                    if (item.app == app && [self.steamGridCoverCache objectForKey:app.id] == nil && self.staleCovers[app.id] == nil) {
                         [self showCover:cacheImage onItem:item animated:YES];
                     }
                     if (app == self.focusedApp) {
@@ -1140,7 +1145,7 @@ static const CGFloat runningAnimationDuration = 1.0;
         if (app == self.focusedApp) {
             [self updateLauncherFocus];
         }
-        if ([self.steamGridCoverCache objectForKey:app.id] != nil) {
+        if ([self.steamGridCoverCache objectForKey:app.id] != nil || self.staleCovers[app.id] != nil) {
             return;
         }
         NSImage* fastCacheImage = [self.boxArtCache objectForKey:app.id];
@@ -1178,17 +1183,42 @@ static const CGFloat runningAnimationDuration = 1.0;
         return;
     }
     CGSize size = [SettingsClass appArtworkDimensionsFor:app.host.uuid];
+    NSUInteger generation = self.coverGeneration;
     [GameLauncherPanel loadCoverFor:app size:size completion:^(NSImage *image) {
-        if (image == nil || [self.steamGridCoverCache objectForKey:app.id] != nil) {
+        // A load started before the artwork changed would bring back the previous cover.
+        if (generation != self.coverGeneration) {
+            return;
+        }
+        if (image == nil) {
+            // No SteamGridDB cover anymore: show the host's box art instead of the previous cover.
+            if (self.staleCovers[app.id] != nil) {
+                [self.staleCovers removeObjectForKey:app.id];
+                [self transitionCellForApp:app toImage:[self.boxArtCache objectForKey:app.id]];
+            }
+            return;
+        }
+        if ([self.steamGridCoverCache objectForKey:app.id] != nil) {
             return;
         }
         [self.steamGridCoverCache setObject:image forKey:app.id];
+        [self.staleCovers removeObjectForKey:app.id];
         [self transitionCellForApp:app toImage:image];
     }];
 }
 
 /// After the SteamGridDB key or a game's match changed.
 - (void)reloadCovers {
+    self.coverGeneration += 1;
+    // Keep showing the current covers until the new ones are loaded, rather than flashing the host's box art.
+    [self.staleCovers removeAllObjects];
+    if (GameLauncherPanel.usesSteamGridDBCovers) {
+        for (TemporaryApp *app in self.apps) {
+            NSImage *cover = [self.steamGridCoverCache objectForKey:app.id];
+            if (cover != nil) {
+                self.staleCovers[app.id] = cover;
+            }
+        }
+    }
     [self.steamGridCoverCache removeAllObjects];
     // The default artwork aspect ratio depends on whether covers come from SteamGridDB.
     [self updateCollectionViewItemSize];
