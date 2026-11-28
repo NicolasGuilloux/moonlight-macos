@@ -311,14 +311,14 @@ final class GameLauncherPanel: NSObject {
             actions.append(.init(title: secondaryTitle, isPrimary: false, perform: secondary))
         }
         let status = LauncherStatus(symbol: symbol, title: title, message: message, actions: actions)
-        if model.status != status {
-            model.status = status
+        if model.hostStatus != status {
+            model.hostStatus = status
         }
     }
 
     @objc func clearStatus() {
-        if model.status != nil {
-            model.status = nil
+        if model.hostStatus != nil {
+            model.hostStatus = nil
         }
     }
 

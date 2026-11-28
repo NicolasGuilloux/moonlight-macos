@@ -481,8 +481,8 @@ final class GameLauncherModel: ObservableObject {
     @Published var hostCanWake = false
     @Published var hosts: [LauncherHost] = []
     @Published var showsHiddenGames = false
-    /// Shown instead of the library: no host, loading, offline, not paired or no games.
-    @Published var status: LauncherStatus?
+    /// What the host's state shows instead of its Sunshine apps: no host, loading, offline, not paired or no games.
+    @Published var hostStatus: LauncherStatus?
     @Published var desktopApp: TemporaryApp?
     @Published var bigPictureApp: TemporaryApp?
     /// The generic Sunshine app that starts the game queued in Sunlight.
@@ -552,6 +552,12 @@ final class GameLauncherModel: ObservableObject {
     /// The host's name, or a generic one before a host is chosen.
     var hostLabel: String {
         hostName ?? String(localized: "the host")
+    }
+
+    /// Shown instead of the library. Sunlight's games don't depend on the host's Sunshine apps: once paired,
+    /// they show even when those can't load, as when Sunshine is offline or has never listed its apps.
+    var status: LauncherStatus? {
+        companion.isPaired && games.contains(where: { $0.remote != nil }) ? nil : hostStatus
     }
 
     /// Whether the library shows Sunlight's games.
