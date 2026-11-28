@@ -265,7 +265,7 @@ struct SteamGridDBGame: Codable, Hashable, Identifiable {
     }
 }
 
-private struct SteamGridDBImage: Decodable {
+struct SteamGridDBImage: Decodable, Hashable, Identifiable {
     let id: Int
     let url: URL
     let thumb: URL?
@@ -352,14 +352,15 @@ actor SteamGridDBService {
     // MARK: Public
 
     /// The matched game, without downloading artwork. Nil without a key, for system apps,
-    /// when nothing matches or when the user chose the host's artwork.
-    func game(for title: GameTitle) async -> SteamGridDBGame? {
+    /// when nothing matches or when the user chose the host's artwork. Without the override,
+    /// always the best search result, to show what "Automatic" picks.
+    func game(for title: GameTitle, usingOverride: Bool = true) async -> SteamGridDBGame? {
         guard SteamGridDBKey.isSet, !title.isSystemApp else {
             return nil
         }
         loadIfNeeded()
 
-        if let overrideId = Self.override(for: title) {
+        if usingOverride, let overrideId = Self.override(for: title) {
             if overrideId == 0 {
                 return nil
             }
@@ -400,8 +401,15 @@ actor SteamGridDBService {
             return nil
         }
         var artwork = SteamGridDBArtwork(game: game)
+        let customization = GameCustomizationStore.customization(for: title)
         for kind in kinds {
-            let file = await imageFile(for: game.id, kind: kind)
+            let file: URL?
+            if let custom = customization.images[kind.rawValue], custom.gameId == game.id {
+                // Chosen in the Customize sheet; image 0 means none.
+                file = custom.imageId == 0 ? nil : await customImageFile(custom, kind: kind)
+            } else {
+                file = await imageFile(for: game.id, kind: kind)
+            }
             switch kind {
             case .grid: artwork.grid = file
             case .hero: artwork.hero = file
@@ -437,6 +445,10 @@ actor SteamGridDBService {
         } catch {
             return .failure(.server(error.localizedDescription))
         }
+    }
+
+    nonisolated func overrideId(for title: GameTitle) -> Int? {
+        Self.override(for: title)
     }
 
     func setOverride(_ gameId: Int?, for title: GameTitle) {
@@ -593,6 +605,41 @@ actor SteamGridDBService {
                 return nil
             }
         }
+    }
+
+    /// An image chosen in the Customize sheet, cached apart from the automatic one.
+    private func customImageFile(_ image: GameCustomization.Image, kind: SteamGridDBArtKind) async -> URL? {
+        let directory = cacheDirectory.appendingPathComponent("images", isDirectory: true)
+        let base = directory.appendingPathComponent("\(image.gameId)-\(kind.rawValue)-\(image.imageId)")
+        for ext in ["png", "jpg", "webp"] {
+            let candidate = base.appendingPathExtension(ext)
+            if FileManager.default.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+        }
+        guard let remote = image.url else {
+            return nil
+        }
+        return await deduplicated("image:\(image.gameId)-\(kind.rawValue)-\(image.imageId)") {
+            do {
+                let (data, response) = try await self.session.data(from: remote)
+                guard (response as? HTTPURLResponse)?.statusCode == 200, NSImage(data: data) != nil else {
+                    return nil
+                }
+                let ext = ["png", "jpg", "jpeg", "webp"].contains(remote.pathExtension.lowercased()) ? remote.pathExtension.lowercased() : "png"
+                let file = base.appendingPathExtension(ext == "jpeg" ? "jpg" : ext)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+                return file
+            } catch {
+                return nil
+            }
+        }
+    }
+
+    /// Every image of a kind for a game, for choosing one by hand. Covers are portrait when there are any.
+    func images(for gameId: Int, kind: SteamGridDBArtKind) async throws -> [SteamGridDBImage] {
+        try await imageList(for: gameId, kind: kind)
     }
 
     private func remoteURL(for gameId: Int, kind: SteamGridDBArtKind) async -> URL? {

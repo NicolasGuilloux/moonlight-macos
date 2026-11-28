@@ -127,6 +127,7 @@
 				macOS/Views/StreamViewMac.m,
 				macOS/Views/StreamWindow.swift,
 				macOS/Launcher/GameActivity.swift,
+				macOS/Launcher/GameCustomization.swift,
 				macOS/Launcher/GameLauncher.swift,
 				macOS/Launcher/LibrarySettingsView.swift,
 				macOS/Launcher/SteamGridDB.swift,

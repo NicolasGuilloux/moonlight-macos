@@ -73,7 +73,8 @@ final class GameLauncherModel: ObservableObject {
     @Published private(set) var activity: GameActivity?
     @Published private(set) var isLoadingArtwork = false
     @Published var shelfHeight: CGFloat = 220
-    @Published var choosingArtwork = false
+    /// The game whose name and artwork are being customized.
+    @Published var customizing: CustomizeTarget?
 
     // Header drawn over the artwork, in place of the window toolbar.
     /// Nil before a host is chosen.
@@ -284,6 +285,17 @@ final class GameLauncherPanel: NSObject {
         model.runningApp = running
     }
 
+    /// Opens the Customize sheet for a game.
+    @objc func customize(_ app: TemporaryApp) {
+        guard let name = app.name else { return }
+        model.customizing = CustomizeTarget(app: app, title: GameTitle(name))
+    }
+
+    /// The game's custom name, or the host's.
+    @objc static func displayName(for app: TemporaryApp) -> String {
+        GameCustomizationStore.displayName(for: app) ?? app.name ?? ""
+    }
+
     @objc func focusSearch() {
         model.searchFocusRequest += 1
     }
@@ -408,11 +420,9 @@ struct GameLauncherView: View {
         }
         .coordinateSpace(name: LauncherHeader.coordinateSpace)
         .ignoresSafeArea()
-        .sheet(isPresented: $model.choosingArtwork) {
-            if let focus = model.focus {
-                ArtworkMatchView(title: focus.title, current: model.game) {
-                    model.choosingArtwork = false
-                }
+        .sheet(item: $model.customizing) { target in
+            GameCustomizationView(target: target) {
+                model.customizing = nil
             }
         }
     }
@@ -794,6 +804,9 @@ private struct GameDetailsView: View {
     }
 
     private var displayName: String {
+        if let custom = GameCustomizationStore.displayName(for: focus.app) {
+            return custom
+        }
         guard let name = model.game?.name else {
             return focus.title.displayName
         }
@@ -879,10 +892,9 @@ private struct GameDetailsView: View {
                     model.onTogglePin?(focus.app)
                 }
                 Divider()
-                Button("Choose Artwork…") {
-                    model.choosingArtwork = true
+                Button("Customize…") {
+                    model.customizing = CustomizeTarget(app: focus.app, title: focus.title)
                 }
-                .disabled(!model.hasKey || focus.title.isSystemApp)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 14, weight: .bold))
@@ -925,119 +937,5 @@ private struct Badge: View {
         .padding(.vertical, 4)
         .background(Capsule().fill(Color.white.opacity(0.16)))
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.18)))
-    }
-}
-
-// MARK: - Choosing a match
-
-private struct ArtworkMatchView: View {
-    let title: GameTitle
-    let current: SteamGridDBGame?
-    let dismiss: () -> Void
-
-    @SwiftUI.State private var query: String
-    @SwiftUI.State private var results: [SteamGridDBGame] = []
-    @SwiftUI.State private var error: String?
-    @SwiftUI.State private var searching = false
-
-    init(title: GameTitle, current: SteamGridDBGame?, dismiss: @escaping () -> Void) {
-        self.title = title
-        self.current = current
-        self.dismiss = dismiss
-        _query = SwiftUI.State(initialValue: title.searchName)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Artwork for “\(title.raw)”")
-                .font(.headline)
-
-            HStack {
-                TextField("Game name", text: $query, onCommit: search)
-                    .textFieldStyle(.roundedBorder)
-                Button("Search", action: search)
-            }
-
-            Group {
-                if let error {
-                    Text(error)
-                        .foregroundColor(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if searching {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if results.isEmpty {
-                    Text("No games found.")
-                        .foregroundColor(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List(results) { game in
-                        Button {
-                            choose(game.id)
-                        } label: {
-                            HStack {
-                                Text(game.name)
-                                if let year = game.releaseYear {
-                                    Text(String(year))
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                if game.id == current?.id {
-                                    Image(systemName: "checkmark")
-                                        .foregroundColor(.accentColor)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .listStyle(.bordered(alternatesRowBackgrounds: true))
-                }
-            }
-            .frame(height: 240)
-
-            HStack {
-                Button("Use Host Artwork") {
-                    choose(0)
-                }
-                Button("Automatic") {
-                    choose(nil)
-                }
-                .help("Use the best match found by name")
-                Spacer()
-                Button("Cancel", action: dismiss)
-                    .keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(20)
-        .frame(width: 460)
-        .onAppear(perform: search)
-    }
-
-    private func search() {
-        let query = self.query
-        searching = true
-        error = nil
-        Task {
-            do {
-                let found = try await SteamGridDBService.shared.search(query)
-                await MainActor.run {
-                    results = found
-                    searching = false
-                }
-            } catch {
-                await MainActor.run {
-                    self.error = error.localizedDescription
-                    searching = false
-                }
-            }
-        }
-    }
-
-    private func choose(_ gameId: Int?) {
-        Task {
-            await SteamGridDBService.shared.setOverride(gameId, for: title)
-        }
-        dismiss()
     }
 }

@@ -276,6 +276,13 @@ const CGFloat scaleBase = 1.125;
     [self updateLauncherFocus];
 }
 
+- (void)customizeAppMenuItemClicked:(NSMenuItem *)item {
+    TemporaryApp *app = item.representedObject;
+    if (app != nil) {
+        [self.launcherPanel customize:app];
+    }
+}
+
 - (IBAction)hideAppMenuItemClicked:(NSMenuItem *)item {
     AppCellView *appCellView = (AppCellView *)(item.menu.delegate);
     AppCell *appCell = (AppCell *)(appCellView.delegate);
@@ -348,7 +355,7 @@ const CGFloat scaleBase = 1.125;
 
 - (void)configureItem:(AppCell *)item atIndexPath:(NSIndexPath * _Nonnull)indexPath {
     TemporaryApp *app = [self itemsForSection:indexPath.section][indexPath.item];
-    item.appName.stringValue = app.name;
+    item.appName.stringValue = [GameLauncherPanel displayNameFor:app];
     item.app = app;
     
     item.runningIconContainer.alphaValue = app != self.runningApp ? 0.0 : 1.0;
@@ -489,20 +496,32 @@ const CGFloat scaleBase = 1.125;
     NSMenuItem *hideAppMenuItem = [HostsViewController getMenuItemForIdentifier:@"hideAppMenuItem" inMenu:menu];
     NSMenuItem *pinAppMenuItem = [HostsViewController getMenuItemForIdentifier:@"pinAppMenuItem" inMenu:menu];
     if (app.pinned) {
-        pinAppMenuItem.title = @"Unpin App";
+        pinAppMenuItem.title = NSLocalizedString(@"Unpin Game", @"Game context menu");
         pinAppMenuItem.image = [NSImage imageWithSystemSymbolName:@"pin.slash" accessibilityDescription:nil];
     } else {
-        pinAppMenuItem.title = @"Pin App";
+        pinAppMenuItem.title = NSLocalizedString(@"Pin Game", @"Game context menu");
         pinAppMenuItem.image = [NSImage imageWithSystemSymbolName:@"pin" accessibilityDescription:nil];
     }
     if (app.hidden) {
-        hideAppMenuItem.title = @"Show App";
+        hideAppMenuItem.title = NSLocalizedString(@"Show Game", @"Game context menu");
         hideAppMenuItem.image = [NSImage imageWithSystemSymbolName:@"eye" accessibilityDescription:nil];
     } else {
-        hideAppMenuItem.title = @"Hide App";
+        hideAppMenuItem.title = NSLocalizedString(@"Hide Game", @"Game context menu");
         hideAppMenuItem.image = [NSImage imageWithSystemSymbolName:@"eye.slash" accessibilityDescription:nil];
     }
 
+    NSMenuItem *customizeMenuItem = [HostsViewController getMenuItemForIdentifier:@"customizeAppMenuItem" inMenu:menu];
+    if (customizeMenuItem == nil) {
+        customizeMenuItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"Customize…", @"Game context menu") action:@selector(customizeAppMenuItemClicked:) keyEquivalent:@""];
+        customizeMenuItem.identifier = @"customizeAppMenuItem";
+        customizeMenuItem.image = [NSImage imageWithSystemSymbolName:@"slider.horizontal.3" accessibilityDescription:nil];
+        [menu insertItem:customizeMenuItem atIndex:0];
+        [menu insertItem:[NSMenuItem separatorItem] atIndex:1];
+    }
+    customizeMenuItem.target = self;
+    customizeMenuItem.representedObject = app;
+
+    quitAppMenuItem.title = NSLocalizedString(@"Quit Game", @"Game context menu");
     quitAppMenuItem.image = [NSImage imageWithSystemSymbolName:@"xmark.circle" accessibilityDescription:nil];
     if (self.runningApp == nil || app != self.runningApp) {
         quitAppMenuItem.hidden = YES;
