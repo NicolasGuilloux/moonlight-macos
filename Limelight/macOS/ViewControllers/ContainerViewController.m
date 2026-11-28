@@ -9,6 +9,7 @@
 #import "ContainerViewController.h"
 #import "NSWindow+Moonlight.h"
 #import "Helpers.h"
+#import "AppsViewController.h"
 
 @interface CustomSearchField : NSSearchField
 @end
@@ -100,11 +101,37 @@
 }
 
 
+/// A button for a host app that isn't a game, such as the desktop. Clicking opens it; pressing and holding
+/// shows a menu that can also quit it. The actions go up the responder chain to AppsViewController.
+- (NSToolbarItem *)launcherAppItemWithIdentifier:(NSToolbarItemIdentifier)identifier label:(NSString *)label symbol:(NSString *)symbol openAction:(SEL)openAction quitAction:(SEL)quitAction {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:label];
+    NSMenuItem *openItem = [menu addItemWithTitle:[NSString stringWithFormat:@"Open %@", label] action:openAction keyEquivalent:@""];
+    openItem.image = [NSImage imageWithSystemSymbolName:@"play.fill" accessibilityDescription:nil];
+    NSMenuItem *quitItem = [menu addItemWithTitle:[NSString stringWithFormat:@"Quit %@", label] action:quitAction keyEquivalent:@""];
+    quitItem.image = [NSImage imageWithSystemSymbolName:@"xmark.circle" accessibilityDescription:nil];
+
+    NSMenuToolbarItem *item = [[NSMenuToolbarItem alloc] initWithItemIdentifier:identifier];
+    item.label = label;
+    item.paletteLabel = label;
+    item.toolTip = label;
+    item.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:label];
+    item.menu = menu;
+    item.showsIndicator = NO;
+    item.action = openAction;
+    return item;
+}
+
 - (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSToolbarItemIdentifier)itemIdentifier willBeInsertedIntoToolbar:(BOOL)flag {
     if ([itemIdentifier isEqualToString:@"NewSearchToolbarItem"]) {
         NSSearchToolbarItem *newSearchItem = [[NSSearchToolbarItem alloc] initWithItemIdentifier:itemIdentifier];
         newSearchItem.searchField = [[CustomSearchField alloc] init];
         return newSearchItem;
+    } else if ([itemIdentifier isEqualToString:@"DesktopToolbarItem"]) {
+        return [self launcherAppItemWithIdentifier:itemIdentifier label:@"Desktop" symbol:@"desktopcomputer"
+                                        openAction:@selector(openDesktopApp:) quitAction:@selector(quitDesktopApp:)];
+    } else if ([itemIdentifier isEqualToString:@"BigPictureToolbarItem"]) {
+        return [self launcherAppItemWithIdentifier:itemIdentifier label:@"Big Picture" symbol:@"gamecontroller"
+                                        openAction:@selector(openBigPictureApp:) quitAction:@selector(quitBigPictureApp:)];
     } else {
         return nil;
     }

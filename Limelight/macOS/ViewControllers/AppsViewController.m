@@ -155,6 +155,8 @@ const CGFloat scaleBase = 1.125;
 
     self.getSearchField.delegate = self;
     self.getSearchField.placeholderString = @"Search Apps";
+
+    [self installLauncherAppToolbarItems];
 }
 
 - (void)viewDidAppear {
@@ -179,6 +181,7 @@ const CGFloat scaleBase = 1.125;
 
 - (void)transitionToHostsVC {
     [[NSNotificationCenter defaultCenter] removeObserver:self.windowDidBecomeKeyObserver];
+    [self removeLauncherAppToolbarItems];
     
     [self.parentViewController.view.window makeFirstResponder:nil];
     
@@ -230,6 +233,14 @@ const CGFloat scaleBase = 1.125;
 #pragma mark - NSResponder
 
 - (BOOL)validateMenuItem:(NSMenuItem *)menuItem {
+    SEL action = menuItem.action;
+    if (action == @selector(openDesktopApp:) || action == @selector(quitDesktopApp:)) {
+        return [self validateLauncherAppMenuItem:menuItem app:[self desktopApp]];
+    }
+    if (action == @selector(openBigPictureApp:) || action == @selector(quitBigPictureApp:)) {
+        return [self validateLauncherAppMenuItem:menuItem app:[self bigPictureApp]];
+    }
+
     // Forward validate to collectionView, because for some reason it doesn't get called
     // automatically by the system when expected (even though it's firstResponder).
     return [self.collectionView validateMenuItem:menuItem];
@@ -561,6 +572,132 @@ const CGFloat scaleBase = 1.125;
     [self updateLauncherFocus];
 }
 
+#pragma mark - Desktop and Big Picture
+
+static NSString *const DesktopToolbarItemIdentifier = @"DesktopToolbarItem";
+static NSString *const BigPictureToolbarItemIdentifier = @"BigPictureToolbarItem";
+
+- (TemporaryApp *)desktopApp {
+    return [GameLauncherPanel desktopAppIn:self.host.appList.allObjects];
+}
+
+- (TemporaryApp *)bigPictureApp {
+    return [GameLauncherPanel bigPictureAppIn:self.host.appList.allObjects];
+}
+
+- (IBAction)openDesktopApp:(id)sender {
+    TemporaryApp *app = [self desktopApp];
+    if (app != nil) {
+        [self openApp:app];
+    }
+}
+
+- (IBAction)quitDesktopApp:(id)sender {
+    TemporaryApp *app = [self desktopApp];
+    if (app != nil && app == self.runningApp) {
+        [self quitApp:app completion:nil];
+    }
+}
+
+- (IBAction)openBigPictureApp:(id)sender {
+    TemporaryApp *app = [self bigPictureApp];
+    if (app != nil) {
+        [self openApp:app];
+    }
+}
+
+- (IBAction)quitBigPictureApp:(id)sender {
+    TemporaryApp *app = [self bigPictureApp];
+    if (app != nil && app == self.runningApp) {
+        [self quitApp:app completion:nil];
+    }
+}
+
+- (BOOL)validateLauncherAppMenuItem:(NSMenuItem *)menuItem app:(TemporaryApp *)app {
+    if (app == nil) {
+        return NO;
+    }
+    BOOL running = app == self.runningApp;
+    if (menuItem.action == @selector(quitDesktopApp:) || menuItem.action == @selector(quitBigPictureApp:)) {
+        return running;
+    }
+    NSString *label = menuItem.action == @selector(openDesktopApp:) ? @"Desktop" : @"Big Picture";
+    menuItem.title = [NSString stringWithFormat:running ? @"Resume %@" : @"Open %@", label];
+    return YES;
+}
+
+/// Adds the Desktop and Big Picture buttons before the Settings button, for the apps this host has,
+/// and hides Add Host, which does nothing here.
+- (void)installLauncherAppToolbarItems {
+    NSWindow *window = self.parentViewController.view.window;
+    NSToolbar *toolbar = window.toolbar;
+    if (toolbar == nil) {
+        return;
+    }
+    if (@available(macOS 15.0, *)) {
+        [window moonlight_toolbarItemForIdentifier:@"AddHostToolbarItem"].hidden = YES;
+    }
+
+    NSMutableArray<NSString *> *identifiers = [NSMutableArray array];
+    if ([self desktopApp] != nil) {
+        [identifiers addObject:DesktopToolbarItemIdentifier];
+    }
+    if ([self bigPictureApp] != nil) {
+        [identifiers addObject:BigPictureToolbarItemIdentifier];
+    }
+    for (NSString *identifier in identifiers) {
+        if ([window moonlight_toolbarItemForIdentifier:identifier] != nil) {
+            continue;
+        }
+        NSUInteger index = [toolbar.items indexOfObjectPassingTest:^BOOL(NSToolbarItem *item, NSUInteger idx, BOOL *stop) {
+            return [item.itemIdentifier isEqualToString:@"PreferencesToolbarItem"];
+        }];
+        [toolbar insertItemWithItemIdentifier:identifier atIndex:index == NSNotFound ? toolbar.items.count : index];
+    }
+    [self updateLauncherAppToolbarItems];
+}
+
+- (void)removeLauncherAppToolbarItems {
+    NSWindow *window = self.parentViewController.view.window;
+    NSToolbar *toolbar = window.toolbar;
+    for (NSInteger index = toolbar.items.count - 1; index >= 0; index--) {
+        NSString *identifier = toolbar.items[index].itemIdentifier;
+        if ([identifier isEqualToString:DesktopToolbarItemIdentifier] || [identifier isEqualToString:BigPictureToolbarItemIdentifier]) {
+            [toolbar removeItemAtIndex:index];
+        }
+    }
+    if (@available(macOS 15.0, *)) {
+        [window moonlight_toolbarItemForIdentifier:@"AddHostToolbarItem"].hidden = NO;
+    }
+}
+
+/// Shows which of the two is running: a filled symbol and a "Resume" tooltip.
+- (void)updateLauncherAppToolbarItems {
+    NSWindow *window = self.parentViewController.view.window;
+    NSArray *entries = @[
+        @[DesktopToolbarItemIdentifier, @"Desktop", @"desktopcomputer", [self desktopApp] ?: [NSNull null]],
+        @[BigPictureToolbarItemIdentifier, @"Big Picture", @"gamecontroller", [self bigPictureApp] ?: [NSNull null]],
+    ];
+    for (NSArray *entry in entries) {
+        NSToolbarItem *item = [window moonlight_toolbarItemForIdentifier:entry[0]];
+        if (item == nil) {
+            continue;
+        }
+        BOOL running = entry[3] != [NSNull null] && entry[3] == self.runningApp;
+        NSString *label = entry[1];
+        NSString *symbol = running ? [entry[2] stringByAppendingString:@".fill"] : entry[2];
+        NSImage *image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:label]
+            ?: [NSImage imageWithSystemSymbolName:entry[2] accessibilityDescription:label];
+        if (running) {
+            NSImageSymbolConfiguration *configuration = [NSImageSymbolConfiguration configurationWithHierarchicalColor:NSColor.systemGreenColor];
+            image = [image imageWithSymbolConfiguration:configuration];
+        }
+        item.image = image;
+        item.toolTip = running ? [NSString stringWithFormat:@"%@ is running. Click to resume, or press and hold to quit.", label]
+                               : [NSString stringWithFormat:@"Open %@. Press and hold for more.", label];
+    }
+}
+
 #pragma mark - NSCollectionViewDelegate
 
 - (void)collectionView:(NSCollectionView *)collectionView didSelectItemsAtIndexPaths:(NSSet<NSIndexPath *> *)indexPaths {
@@ -614,6 +751,7 @@ const CGFloat scaleBase = 1.125;
     [self redrawCellAtOldPath:[self indexPathForApp:oldApp]];
     [self redrawCellAtNewPath:[self indexPathForApp:runningApp]];
     [self updateLauncherFocus];
+    [self updateLauncherAppToolbarItems];
 }
 
 static const CGFloat runningAnimationDuration = 1.0;
@@ -838,7 +976,14 @@ static const CGFloat runningAnimationDuration = 1.0;
     } else {
         predicate = [NSPredicate predicateWithValue:YES];
     }
-    NSArray<TemporaryApp *> *filteredApps = [self.host.appList.allObjects filteredArrayUsingPredicate:predicate];
+    // The desktop and Steam Big Picture aren't games: they're toolbar buttons, not on the shelf.
+    NSArray<TemporaryApp *> *allApps = self.host.appList.allObjects;
+    TemporaryApp *desktopApp = [GameLauncherPanel desktopAppIn:allApps];
+    TemporaryApp *bigPictureApp = [GameLauncherPanel bigPictureAppIn:allApps];
+    NSArray<TemporaryApp *> *games = [F filterArray:allApps withBlock:^BOOL(TemporaryApp *obj) {
+        return obj != desktopApp && obj != bigPictureApp;
+    }];
+    NSArray<TemporaryApp *> *filteredApps = [games filteredArrayUsingPredicate:predicate];
     
     NSArray<TemporaryApp *> *hiddenAwareApps = [F filterArray:filteredApps withBlock:^BOOL(TemporaryApp *obj) {
         if (self.host.showHiddenApps) {

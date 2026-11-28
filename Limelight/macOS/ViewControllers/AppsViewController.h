@@ -19,6 +19,12 @@
 @property (nonatomic, strong) HostsViewController *hostsVC;
 @property (weak) IBOutlet CollectionView *collectionView;
 
+// Toolbar buttons for the host apps that aren't games.
+- (IBAction)openDesktopApp:(id)sender;
+- (IBAction)quitDesktopApp:(id)sender;
+- (IBAction)openBigPictureApp:(id)sender;
+- (IBAction)quitBigPictureApp:(id)sender;
+
 @end
 
 extern BOOL usesNewAppCoverArtAspectRatio(void);

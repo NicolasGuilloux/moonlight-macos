@@ -241,6 +241,17 @@ final class GameLauncherPanel: NSObject {
         SteamGridDBKey.isSet
     }
 
+    /// The host's desktop app, shown as a toolbar button instead of on the shelf. Prefers the one named "Desktop".
+    @objc static func desktopApp(in apps: [TemporaryApp]) -> TemporaryApp? {
+        let names = apps.map { ($0, SteamGridDBService.normalize($0.name ?? "")) }
+        return names.first { $0.1 == "desktop" }?.0 ?? names.first { $0.1.hasSuffix("desktop") }?.0
+    }
+
+    /// The host's Steam Big Picture app, shown as a toolbar button instead of on the shelf.
+    @objc static func bigPictureApp(in apps: [TemporaryApp]) -> TemporaryApp? {
+        apps.first { SteamGridDBService.normalize($0.name ?? "").contains("big picture") }
+    }
+
     @objc static func streamDidStart(for app: TemporaryApp) {
         GameActivityStore.shared.streamDidStart(for: app)
     }
