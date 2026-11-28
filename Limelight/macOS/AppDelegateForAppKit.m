@@ -64,7 +64,17 @@ typedef enum : NSUInteger {
 - (void)createMainWindow {
     NSWindowController *mainWC = [NSStoryboard.mainStoryboard instantiateControllerWithIdentifier:@"MainWindowController"];
     mainWC.window.frameAutosaveName = @"Main Window";
-    [mainWC.window setMinSize:NSMakeSize(650, 350)];
+    // The launcher's hero, its buttons and the shelf of games fit under the title bar from this size.
+    NSSize minSize = NSMakeSize(720, 480);
+    [mainWC.window setMinSize:minSize];
+    // A frame saved when the minimum was smaller grows, keeping its top left corner.
+    NSRect frame = mainWC.window.frame;
+    if (frame.size.width < minSize.width || frame.size.height < minSize.height) {
+        CGFloat height = MAX(frame.size.height, minSize.height);
+        frame.origin.y -= height - frame.size.height;
+        frame.size = NSMakeSize(MAX(frame.size.width, minSize.width), height);
+        [mainWC.window setFrame:frame display:NO];
+    }
     
     [mainWC showWindow:self];
     [mainWC.window makeKeyAndOrderFront:nil];

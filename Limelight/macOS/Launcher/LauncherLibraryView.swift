@@ -347,12 +347,14 @@ struct LibraryHeroScreen: View {
             }
 
             if let game {
-                HeroDetails(model: model, artwork: artwork, game: game, height: size.height)
+                let detailsHeight = max(size.height - Self.shelfHeight - 30, 0)
+                HeroDetails(model: model, artwork: artwork, game: game, height: size.height,
+                            room: detailsHeight - LauncherTopBar.height - 8)
                     .id(game.id)
                     .transition(.opacity)
                     .frame(maxWidth: min(760, size.width - 96), alignment: .leading)
                     .padding(.leading, 48)
-                    .frame(width: size.width, height: max(size.height - Self.shelfHeight - 30, 0), alignment: .bottomLeading)
+                    .frame(width: size.width, height: detailsHeight, alignment: .bottomLeading)
             }
 
             GameShelf(model: model, artwork: artwork)
@@ -368,16 +370,22 @@ private struct HeroDetails: View {
     @ObservedObject var artwork: LauncherArtwork
     let game: LauncherGame
     let height: CGFloat
+    /// The height between the top bar and the shelf: the details are anchored at the bottom and must not rise
+    /// under the top bar and the window's buttons.
+    let room: CGFloat
 
     var body: some View {
         let running = model.isRunning(game)
         let compact = height < 700
+        let chips = LauncherChips.forGame(game, art: artwork.arts[game.id])
+        let layout = layout(compact: compact, hasChips: !chips.isEmpty || game.isPinned)
 
         VStack(alignment: .leading, spacing: 0) {
-            GameLogo(game: game, artwork: artwork, maxWidth: 640, maxHeight: compact ? 110 : 170, fontSize: compact ? 52 : 76)
+            if let logoHeight = layout.logoHeight {
+                GameLogo(game: game, artwork: artwork, maxWidth: 640, maxHeight: logoHeight, fontSize: min(compact ? 52 : 76, logoHeight * 0.4))
+            }
 
-            let chips = LauncherChips.forGame(game, art: artwork.arts[game.id])
-            if !chips.isEmpty || game.isPinned {
+            if layout.showsChips {
                 HStack(spacing: 7) {
                     ForEach(chips, id: \.self) { chip in
                         Chip(text: chip)
@@ -386,7 +394,7 @@ private struct HeroDetails: View {
                         Chip(text: String(localized: "Pinned"), systemImage: "pin.fill")
                     }
                 }
-                .padding(.top, compact ? 14 : 20)
+                .padding(.top, layout.logoHeight == nil ? 0 : (compact ? 14 : 20))
             }
 
             Text(verbatim: statusLine(running: running))
@@ -404,6 +412,19 @@ private struct HeroDetails: View {
                     .padding(.top, 12)
             }
         }
+    }
+
+    /// What fits in the room, from the bottom up: the status line, the buttons and a download's progress
+    /// always; then the chips; then the logo, as tall as the room allows.
+    private func layout(compact: Bool, hasChips: Bool) -> (logoHeight: CGFloat?, showsChips: Bool) {
+        let busy = model.installState(of: game).isBusy
+        var left = room - 28 - 50 - (busy ? 46 : 0)
+        let showsChips = hasChips && left >= 40
+        if showsChips {
+            left -= 40
+        }
+        let logoHeight = min(compact ? 110 : 170, left - (showsChips ? (compact ? 14 : 20) : 0))
+        return (logoHeight >= 44 ? logoHeight : nil, showsChips)
     }
 
     private func statusLine(running: Bool) -> String {
