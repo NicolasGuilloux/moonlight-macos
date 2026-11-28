@@ -86,9 +86,10 @@ struct GameDetailScreen: View {
                     .padding(.bottom, 30)
             }
 
+            let tags = detailTags(art: art)
+            let layout = heroLayout(height: height, hasTags: !tags.isEmpty)
             VStack(alignment: .leading, spacing: 14) {
-                let tags = detailTags(art: art)
-                if !tags.isEmpty {
+                if layout.showsTags {
                     HStack(spacing: 8) {
                         ForEach(tags, id: \.self) { tag in
                             Chip(text: tag, large: true)
@@ -96,7 +97,10 @@ struct GameDetailScreen: View {
                     }
                 }
 
-                GameLogo(game: game, artwork: artwork, maxWidth: 700, maxHeight: height < 560 ? 120 : 180, fontSize: height < 560 ? 60 : 84)
+                if let logoHeight = layout.logoHeight {
+                    GameLogo(game: game, artwork: artwork, maxWidth: 700, maxHeight: logoHeight,
+                             fontSize: min(height < 560 ? 60 : 84, logoHeight * 0.4))
+                }
 
                 Text(verbatim: metaLine(art: art))
                     .font(.system(size: 14))
@@ -110,6 +114,23 @@ struct GameDetailScreen: View {
             .padding(.bottom, 34)
         }
         .frame(width: size.width, height: height)
+    }
+
+    /// What fits between the Library button and the bottom of the hero, from the bottom up: the line of facts,
+    /// the buttons and a download's progress or an update's hint always; then the logo, as tall as the room
+    /// allows; then the tags. The details are anchored at the bottom and must not rise under the Library button.
+    private func heroLayout(height: CGFloat, hasTags: Bool) -> (logoHeight: CGFloat?, showsTags: Bool) {
+        let state = model.installState(of: game)
+        let libraryButtonBottom: CGFloat = 66 + 30 + 12
+        let room = height - 34 - libraryButtonBottom
+        let tagsHeight: CGFloat = 30 + 14
+        var left = room - 31 - 68 - (state.isBusy || state == .updateRequired ? 56 : 0)
+        let logoRoom = left - (hasTags ? tagsHeight : 0) - 14
+        let logoHeight = logoRoom >= 44 ? min(height < 560 ? 120 : 180, logoRoom) : nil
+        if let logoHeight {
+            left -= logoHeight + 14
+        }
+        return (logoHeight, hasTags && left >= tagsHeight)
     }
 
     /// Platform, the first genres (or stores), HDR and Pinned.
