@@ -416,6 +416,8 @@ final class SunlightCompanion: ObservableObject {
             return
         }
         let pin = SunlightPairing.makePIN()
+        // The loop of a pairing that ended may still be asleep: it must not touch this one.
+        pairingTask?.cancel()
         pairing.start(pin: pin)
         pairingClient = client
         let generation = generation
@@ -429,17 +431,18 @@ final class SunlightCompanion: ObservableObject {
                 let start = try await client.startPairing(name: Self.deviceName, pin: pin)
                 let presented = client.trust.presentedFingerprint
                 await self?.updatePairing(generation) { $0.requestAccepted(start, presentedFingerprint: presented) }
+                let pairID = start.pairId
                 while !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    guard let self, await self.pairingIsWaiting(generation) else { return }
-                    await self.updatePairing(generation) { $0.tick() }
+                    guard let self, await self.pairingIsWaiting(generation, pairID: pairID) else { return }
+                    await self.updatePairing(generation, pairID: pairID) { $0.tick() }
                     do {
-                        let status = try await client.pairingStatus(start.pairId)
-                        await self.updatePairing(generation) { $0.statusReceived(status) }
+                        let status = try await client.pairingStatus(pairID)
+                        await self.updatePairing(generation, pairID: pairID) { $0.statusReceived(status) }
                     } catch let error as SunlightError {
-                        await self.updatePairing(generation) { $0.pollFailed(error) }
+                        await self.updatePairing(generation, pairID: pairID) { $0.pollFailed(error) }
                     }
-                    if case .approved(let token, let fingerprint, let serverID) = await self.pairingPhase(generation) {
+                    if !Task.isCancelled, case .approved(let token, let fingerprint, let serverID) = await self.pairingPhase(generation) {
                         await MainActor.run {
                             guard self.generation == generation, let fingerprint = fingerprint ?? presented else { return }
                             self.store.savePairing(hostID: host.uuid, serverID: serverID ?? info.id, name: info.name,
@@ -485,9 +488,17 @@ final class SunlightCompanion: ObservableObject {
         }
     }
 
-    private func pairingIsWaiting(_ generation: Int) async -> Bool {
+    /// Changes the pairing only while it's still the request `pairID`.
+    private func updatePairing(_ generation: Int, pairID: String, _ change: @escaping (inout SunlightPairing) -> Void) async {
         await MainActor.run {
-            self.generation == generation && self.pairing.isActive
+            guard self.generation == generation, self.pairing.pendingPairID == pairID else { return }
+            change(&self.pairing)
+        }
+    }
+
+    private func pairingIsWaiting(_ generation: Int, pairID: String) async -> Bool {
+        await MainActor.run {
+            self.generation == generation && self.pairing.pendingPairID == pairID
         }
     }
 
