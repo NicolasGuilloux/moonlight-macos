@@ -236,6 +236,13 @@ final class SunlightStore: @unchecked Sendable {
         save(record, forHost: hostID)
     }
 
+    /// Pins another certificate for a paired companion.
+    func updateFingerprint(_ fingerprint: String, forHost hostID: String) {
+        guard var record = record(forHost: hostID), record.isPaired else { return }
+        record.fingerprint = SunlightSunshinePairing.normalize(fingerprint) ?? fingerprint.lowercased()
+        save(record, forHost: hostID)
+    }
+
     /// An address typed in Settings, or nil to use Bonjour again.
     func setManualEndpoint(_ endpoint: SunlightEndpoint?, forHost hostID: String) {
         var record = self.record(forHost: hostID) ?? SunlightRecord()

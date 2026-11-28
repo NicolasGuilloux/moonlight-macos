@@ -112,13 +112,16 @@ struct SSEParser {
 }
 
 /// Keeps `GET /v1/events` open and hands each event to `onEvent`, on the main queue. Reconnects after
-/// 3 s (or the server's `retry`), doubling up to 30 s while it keeps failing. Stops for good on 401.
+/// 3 s (or the server's `retry`), doubling up to 30 s while it keeps failing. Stops for good on 401, and when
+/// the server presents another certificate than the pinned one: retrying the same pin would never work.
 final class SunlightEventStream {
     enum Status: Equatable {
         case connecting
         case open
         case waiting(retryIn: TimeInterval)
         case unauthorized
+        /// The server presents another certificate, as when it starts serving Sunshine's.
+        case certificateChanged
         case stopped
     }
 
@@ -166,6 +169,9 @@ final class SunlightEventStream {
                     closedByServer = true
                 } catch SunlightError.unauthorized {
                     Self.report(.unauthorized, to: onStatus)
+                    return
+                } catch SunlightError.certificateMismatch {
+                    Self.report(.certificateChanged, to: onStatus)
                     return
                 } catch {
                     if Task.isCancelled { break }

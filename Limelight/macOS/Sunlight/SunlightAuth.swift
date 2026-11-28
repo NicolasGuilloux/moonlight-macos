@@ -200,6 +200,19 @@ enum SunlightAuthPolicy {
         return .pin
     }
 
+    /// The certificate to pin with the token after a Sunshine attempt that didn't connect. An attempt that
+    /// reached the server through the Sunshine certificate Moonlight pinned for the host (refused, or without
+    /// the feature) proves the server presents it: the token is used with it, so a server that switched from
+    /// its own certificate to Sunshine's keeps its PIN pairings. Otherwise the pin saved at pairing.
+    static func tokenPin(record: SunlightRecord?, after fallback: SunlightSunshinePairing.Fallback, sunshineFingerprint: String?) -> String? {
+        switch fallback {
+        case .refused, .featureMissing:
+            return SunlightSunshinePairing.normalize(sunshineFingerprint) ?? record?.fingerprint
+        default:
+            return record?.fingerprint
+        }
+    }
+
     /// What follows an error of a connected companion.
     enum Reaction: Equatable {
         /// 401 or a changed certificate: back to not paired, PIN pairing offered.

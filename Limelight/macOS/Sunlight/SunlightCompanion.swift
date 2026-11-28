@@ -341,6 +341,8 @@ final class SunlightCompanion: ObservableObject {
         connectTask = Task { [weak self] in
             let sunshine: (client: SunlightClient, info: SunlightInfo)?
             let next: SunlightAuthPolicy.Next
+            /// The certificate to pin with the token.
+            var tokenPin = record?.fingerprint
             if let precheck {
                 (sunshine, next) = (nil, SunlightAuthPolicy.next(after: precheck, record: record))
             } else if let sunshineFingerprint {
@@ -350,10 +352,12 @@ final class SunlightCompanion: ObservableObject {
                     (sunshine, next) = ((client, info), .token)
                 case .fallback(let fallback):
                     (sunshine, next) = (nil, SunlightAuthPolicy.next(after: fallback, record: record))
+                    tokenPin = SunlightAuthPolicy.tokenPin(record: record, after: fallback, sunshineFingerprint: sunshineFingerprint)
                 }
             } else {
                 (sunshine, next) = (nil, .token)
             }
+            let pin = tokenPin
             let token = sunshine == nil && next == .token ? await store.loadToken(forHost: host.uuid) : nil
             let client: SunlightClient? = await MainActor.run { [weak self] in
                 guard let self, !Task.isCancelled, self.generation == generation else { return nil }
@@ -385,8 +389,13 @@ final class SunlightCompanion: ObservableObject {
                         self.forgetLocally(notice: nil)
                         return nil
                     }
+                    if let pin, pin != record.fingerprint {
+                        // The server now serves the Sunshine certificate Moonlight trusts for this host.
+                        store.updateFingerprint(pin, forHost: host.uuid)
+                        self.record = store.record(forHost: host.uuid)
+                    }
                     do {
-                        let client = try SunlightClient(endpoint: endpoint, fingerprint: record.fingerprint, token: token)
+                        let client = try SunlightClient(endpoint: endpoint, fingerprint: pin ?? record.fingerprint, token: token)
                         client.language = Self.language
                         self.client = client
                         return client
@@ -473,6 +482,10 @@ final class SunlightCompanion: ObservableObject {
                 self.status = .unreachable(String(localized: "Reconnecting to Sunlight…"))
             case .unauthorized:
                 self.forgetLocally(notice: .unpaired(self.unpairedMessage(SunlightError.unauthorized)))
+            case .certificateChanged:
+                // Connecting again tries Sunshine's pairing first: the server may now serve Sunshine's
+                // certificate. Otherwise the changed certificate unpairs, for safety.
+                self.connect()
             case .connecting, .stopped:
                 break
             }

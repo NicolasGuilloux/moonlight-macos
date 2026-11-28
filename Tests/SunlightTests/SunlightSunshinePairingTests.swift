@@ -278,6 +278,32 @@ final class SunlightSunshinePairingTests: XCTestCase {
         XCTAssertEqual(SunlightAuthPolicy.next(after: unreachable, record: sunshineOnly), .retry(.transport("down")))
     }
 
+    /// A server that switched from its own certificate to Sunshine's keeps its PIN pairings: once an attempt
+    /// reached it through Sunshine's certificate, the token is used with that certificate.
+    func testTokenIsPinnedToSunshineCertificateOnceTheServerProvedIt() {
+        let token = SunlightRecord(serverID: "srv-1", name: "PC", endpoint: endpoint, fingerprint: "ab", isManual: false)
+        XCTAssertEqual(SunlightAuthPolicy.tokenPin(record: token, after: .refused, sunshineFingerprint: sunshineFingerprint.uppercased()),
+                       sunshineFingerprint)
+        XCTAssertEqual(SunlightAuthPolicy.tokenPin(record: token, after: .featureMissing, sunshineFingerprint: sunshineFingerprint),
+                       sunshineFingerprint)
+        // Another certificate, or no answer: the pin saved at pairing.
+        for fallback in [SunlightSunshinePairing.Fallback.fingerprintMismatch, .noIdentity, .optedOut, .noSunshineCertificate,
+                         .unreachable(.transport("down"))] {
+            XCTAssertEqual(SunlightAuthPolicy.tokenPin(record: token, after: fallback, sunshineFingerprint: sunshineFingerprint), "ab",
+                           "\(fallback)")
+        }
+    }
+
+    func testUpdatingTheFingerprintKeepsTheToken() async {
+        let store = SunlightStore(defaults: defaults, tokens: SunlightMemoryTokens())
+        store.savePairing(hostID: "host", serverID: "srv-1", name: "PC", endpoint: endpoint, fingerprint: "ab", token: "secret", isManual: false)
+        store.updateFingerprint(sunshineFingerprint.uppercased(), forHost: "host")
+        XCTAssertEqual(store.record(forHost: "host")?.fingerprint, sunshineFingerprint)
+        XCTAssertEqual(store.record(forHost: "host")?.authMode, .token)
+        let token = await store.loadToken(forHost: "host")
+        XCTAssertEqual(token, "secret")
+    }
+
     // MARK: Client certificate
 
     func testTrustAnswersTheCertificateRequestWithTheIdentity() {
