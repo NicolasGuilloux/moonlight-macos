@@ -32,7 +32,7 @@
 #import "DiscoveryWorker.h"
 #import "ConnectionHelper.h"
 
-@interface AppsViewController () <NSCollectionViewDataSource, AppsViewControllerDelegate, AppAssetCallback, NSSearchFieldDelegate, NSMenuItemValidation>
+@interface AppsViewController () <NSCollectionViewDataSource, NSCollectionViewDelegateFlowLayout, AppsViewControllerDelegate, AppAssetCallback, NSSearchFieldDelegate, NSMenuItemValidation>
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *cmsIdToId;
 @property (nonatomic, strong) NSArray<TemporaryApp *> *apps;
 @property (nonatomic, strong) TemporaryApp *runningApp;
@@ -51,6 +51,12 @@
 
 @property (nonatomic, strong) TemporaryApp *currentlyHoveredApp;
 
+// Launcher: details of the focused (selected) game above a horizontal shelf of covers.
+@property (nonatomic, strong) GameLauncherPanel *launcherPanel;
+@property (nonatomic, strong) NSLayoutConstraint *shelfHeightConstraint;
+@property (nonatomic, strong) TemporaryApp *focusedApp;
+@property (nonatomic, strong) NSCache<NSString *, NSImage *> *steamGridCoverCache;
+
 @end
 
 const CGFloat scaleBase = 1.125;
@@ -63,10 +69,15 @@ const CGFloat scaleBase = 1.125;
     [super viewDidLoad];
     
     self.collectionView.dataSource = self;
+    self.collectionView.delegate = self;
     [self.collectionView registerNib:[[NSNib alloc] initWithNibNamed:@"AppCell" bundle:nil] forItemWithIdentifier:@"AppCell"];
 
     self.apps = @[];
     self.cmsIdToId = [NSMutableDictionary dictionary];
+    self.boxArtCache = [[NSCache alloc] init];
+    self.steamGridCoverCache = [[NSCache alloc] init];
+
+    [self setUpLauncher];
 
     self.itemScale = [[NSUserDefaults standardUserDefaults] floatForKey:@"itemScale"];
     if (self.itemScale == 0) {
@@ -77,8 +88,56 @@ const CGFloat scaleBase = 1.125;
     [self loadApps];
     
     self.runningApp = [self findRunningApp:self.host];
-    
-    self.boxArtCache = [[NSCache alloc] init];
+}
+
+- (void)setUpLauncher {
+    // Game launchers are dark, and the details are drawn in white over the artwork.
+    self.view.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+
+    NSScrollView *shelf = self.collectionView.enclosingScrollView;
+    shelf.drawsBackground = NO;
+    shelf.contentView.drawsBackground = NO;
+    self.collectionView.backgroundColors = @[NSColor.clearColor];
+
+    // The shelf keeps its bottom, leading and trailing constraints; its top is replaced by a height.
+    for (NSLayoutConstraint *constraint in [self.view.constraints copy]) {
+        if ((constraint.firstItem == shelf && constraint.firstAttribute == NSLayoutAttributeTop) ||
+            (constraint.secondItem == shelf && constraint.secondAttribute == NSLayoutAttributeTop)) {
+            constraint.active = NO;
+        }
+    }
+    self.shelfHeightConstraint = [shelf.heightAnchor constraintEqualToConstant:220];
+    self.shelfHeightConstraint.active = YES;
+
+    NSCollectionViewFlowLayout *flowLayout = (NSCollectionViewFlowLayout *)self.collectionView.collectionViewLayout;
+    flowLayout.scrollDirection = NSCollectionViewScrollDirectionHorizontal;
+    flowLayout.minimumLineSpacing = 20;
+    flowLayout.sectionInset = NSEdgeInsetsMake(26, 40, 30, 40);
+    self.collectionView.autoresizingMask = NSViewHeightSizable;
+
+    self.launcherPanel = [[GameLauncherPanel alloc] init];
+    NSView *panelView = self.launcherPanel.view;
+    [self.view addSubview:panelView positioned:NSWindowBelow relativeTo:shelf];
+    [NSLayoutConstraint activateConstraints:@[
+        [panelView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [panelView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [panelView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [panelView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+    ]];
+
+    __weak typeof(self) weakSelf = self;
+    self.launcherPanel.onPlay = ^(TemporaryApp *app) {
+        [weakSelf openApp:app];
+    };
+    self.launcherPanel.onQuit = ^(TemporaryApp *app) {
+        [weakSelf quitApp:app completion:nil];
+    };
+    self.launcherPanel.onTogglePin = ^(TemporaryApp *app) {
+        [weakSelf togglePinForApp:app];
+    };
+    self.launcherPanel.onArtworkChanged = ^{
+        [weakSelf reloadCovers];
+    };
 }
 
 - (void)viewWillAppear {
@@ -107,6 +166,10 @@ const CGFloat scaleBase = 1.125;
         
         [SettingsClass loadMoonlightSettingsFor:self.host.uuid];
     }];
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self selectFocusedAppIfNeeded];
+    });
 }
 
 - (BOOL)becomeFirstResponder {
@@ -134,6 +197,9 @@ const CGFloat scaleBase = 1.125;
 - (void)showStreamWindow {
     StreamViewController *streamVC = [self.storyboard instantiateControllerWithIdentifier:@"streamVC"];
     streamVC.app = self.runningApp;
+
+    TemporaryApp *streamedApp = self.runningApp;
+    [GameLauncherPanel streamDidStartFor:streamedApp];
     streamVC.delegate = self;
 
     // MoonlightStreamWindow can cover the notch area in full screen, which native full screen can't.
@@ -148,6 +214,8 @@ const CGFloat scaleBase = 1.125;
     __block id closeObserver = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:window queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         [[NSNotificationCenter defaultCenter] removeObserver:closeObserver];
         closeObserver = nil;
+        [GameLauncherPanel streamDidEndFor:streamedApp];
+        [weakSelf updateLauncherFocus];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (weakSelf.streamWindowController == windowController) {
                 weakSelf.streamWindowController = nil;
@@ -178,12 +246,17 @@ const CGFloat scaleBase = 1.125;
     AppCellView *appCellView = (AppCellView *)(item.menu.delegate);
     AppCell *appCell = (AppCell *)(appCellView.delegate);
 
-    NSInteger previousIndex = [self indexPathForApp:appCell.app].item;
+    [self togglePinForApp:appCell.app];
+}
+
+- (void)togglePinForApp:(TemporaryApp *)app {
+    NSInteger previousIndex = [self indexPathForApp:app].item;
     
-    appCell.app.pinned = !appCell.app.pinned;
-    [self updateCollectionViewWithNewPinnedChangedApp:appCell.app newPinnedState:appCell.app.pinned previousIndex:previousIndex];
+    app.pinned = !app.pinned;
+    [self updateCollectionViewWithNewPinnedChangedApp:app newPinnedState:app.pinned previousIndex:previousIndex];
     
     [[[DataManager alloc] init] updateAppsForExistingHost:self.host];
+    [self updateLauncherFocus];
 }
 
 - (IBAction)hideAppMenuItemClicked:(NSMenuItem *)item {
@@ -222,6 +295,11 @@ const CGFloat scaleBase = 1.125;
 
     NSSize itemSize = NSMakeSize((int)baseWidth, (int)baseHeight);
     flowLayout.itemSize = itemSize;
+
+    // One row of covers: the shelf is as tall as an item and its insets.
+    CGFloat shelfHeight = itemSize.height + flowLayout.sectionInset.top + flowLayout.sectionInset.bottom + 1;
+    self.shelfHeightConstraint.constant = shelfHeight;
+    self.launcherPanel.shelfHeight = shelfHeight;
     
     [flowLayout invalidateLayout];
     
@@ -266,7 +344,12 @@ const CGFloat scaleBase = 1.125;
 
     [item updateSelectedState:NO];
     
-    NSImage *fastCacheImage = [self.boxArtCache objectForKey:app.id];
+    NSImage *steamGridCover = [self.steamGridCoverCache objectForKey:app.id];
+    if (steamGridCover == nil) {
+        [self loadSteamGridCoverForApp:app];
+    }
+
+    NSImage *fastCacheImage = steamGridCover ?: [self.boxArtCache objectForKey:app.id];
     if (fastCacheImage != nil) {
         item.appCoverArt.image = fastCacheImage;
         item.placeholderView.hidden = YES;
@@ -279,7 +362,9 @@ const CGFloat scaleBase = 1.125;
                 
                 dispatch_async(dispatch_get_main_queue(), ^{
                     AppCell *currentItem = (AppCell *)[self.collectionView itemAtIndexPath:indexPath];
-                    if ([item.app.id isEqualToString:currentItem.app.id]) {
+                    // A SteamGridDB cover that arrived first wins over the host's box art.
+                    BOOL hasSteamGridCover = [self.steamGridCoverCache objectForKey:app.id] != nil;
+                    if (!hasSteamGridCover && [item.app.id isEqualToString:currentItem.app.id]) {
                         if (item.appCoverArt != nil) {
                             [ImageFader transitionImageViewWithOldImageView:item.appCoverArt newImageViewBlock:^NSImageView * _Nonnull {
                                 NSImageView *newImageView = [[NSImageView alloc] init];
@@ -293,6 +378,9 @@ const CGFloat scaleBase = 1.125;
                         }
                     }
                     [self.boxArtCache setObject:cacheImage forKey:app.id];
+                    if (app == self.focusedApp) {
+                        [self updateLauncherFocus];
+                    }
                 });
             }
         });
@@ -339,6 +427,7 @@ const CGFloat scaleBase = 1.125;
     self.filterText = ((NSTextField *)obj.object).stringValue;
     [self displayApps];
     [self.collectionView reloadData];
+    [self selectFocusedAppIfNeeded];
 }
 
 
@@ -447,6 +536,70 @@ const CGFloat scaleBase = 1.125;
 }
 
 
+#pragma mark - Launcher
+
+- (TemporaryApp *)selectedApp {
+    NSIndexPath *selectedIndex = self.collectionView.selectionIndexPaths.anyObject;
+    if (selectedIndex == nil) {
+        return nil;
+    }
+    NSArray<TemporaryApp *> *items = [self itemsForSection:selectedIndex.section];
+    return selectedIndex.item < (NSInteger)items.count ? items[selectedIndex.item] : nil;
+}
+
+/// Shows the selected game in the launcher. Without a selection, keeps the last focused game while it's listed.
+- (void)updateLauncherFocus {
+    TemporaryApp *app = [self selectedApp];
+    if (app == nil && [self indexPathForApp:self.focusedApp] != nil) {
+        app = self.focusedApp;
+    }
+    self.focusedApp = app;
+    NSImage *hostCover = app != nil ? [self.boxArtCache objectForKey:app.id] : nil;
+    [self.launcherPanel show:app running:(app != nil && app == self.runningApp) hostCover:hostCover];
+}
+
+/// Selects a game when none is, so the launcher always shows one: the last focused game, the running one, or the first.
+- (void)selectFocusedAppIfNeeded {
+    if (self.collectionView.selectionIndexPaths.count == 0) {
+        NSIndexPath *path = [self indexPathForApp:self.focusedApp] ?: [self indexPathForApp:self.runningApp];
+        if (path == nil) {
+            for (NSInteger section = 0; section < 2 && path == nil; section++) {
+                if ([self itemsForSection:section].count > 0) {
+                    path = [NSIndexPath indexPathForItem:0 inSection:section];
+                }
+            }
+        }
+        if (path != nil && path.item < [self.collectionView numberOfItemsInSection:path.section]) {
+            [self.collectionView selectItemsAtIndexPaths:[NSSet setWithObject:path] scrollPosition:NSCollectionViewScrollPositionCenteredHorizontally];
+        }
+    }
+    [self updateLauncherFocus];
+}
+
+#pragma mark - NSCollectionViewDelegate
+
+- (void)collectionView:(NSCollectionView *)collectionView didSelectItemsAtIndexPaths:(NSSet<NSIndexPath *> *)indexPaths {
+    [self updateLauncherFocus];
+}
+
+- (void)collectionView:(NSCollectionView *)collectionView didDeselectItemsAtIndexPaths:(NSSet<NSIndexPath *> *)indexPaths {
+    [self updateLauncherFocus];
+}
+
+- (NSEdgeInsets)collectionView:(NSCollectionView *)collectionView layout:(NSCollectionViewLayout *)collectionViewLayout insetForSectionAtIndex:(NSInteger)section {
+    // An empty section (no pinned apps) takes no room on the shelf.
+    if ([self itemsForSection:section].count == 0) {
+        return NSEdgeInsetsZero;
+    }
+    NSEdgeInsets insets = ((NSCollectionViewFlowLayout *)collectionViewLayout).sectionInset;
+    // Pinned and other apps are separated by one gap, not two.
+    if (section == 1 && [self itemsForSection:0].count > 0) {
+        insets.left = 0;
+    }
+    return insets;
+}
+
+
 #pragma mark - Running App State
 
 - (TemporaryApp*)findRunningApp:(TemporaryHost*)host {
@@ -475,6 +628,7 @@ const CGFloat scaleBase = 1.125;
     
     [self redrawCellAtOldPath:[self indexPathForApp:oldApp]];
     [self redrawCellAtNewPath:[self indexPathForApp:runningApp]];
+    [self updateLauncherFocus];
 }
 
 static const CGFloat runningAnimationDuration = 1.0;
@@ -545,8 +699,8 @@ static const CGFloat runningAnimationDuration = 1.0;
 - (NSIndexPath *)indexPathForApp:(TemporaryApp *)app {
     if (app != nil) {
         NSInteger section = app.pinned ? 0 : 1;
-        NSInteger appIndex = [[self itemsForSection:section] indexOfObject:app];
-        if (appIndex >= 0) {
+        NSUInteger appIndex = [[self itemsForSection:section] indexOfObject:app];
+        if (appIndex != NSNotFound) {
             return [NSIndexPath indexPathForItem:appIndex inSection:section];
         }
     }
@@ -650,7 +804,7 @@ static const CGFloat runningAnimationDuration = 1.0;
             [self.collectionView deleteItemsAtIndexPaths:deletions];
             [self.collectionView insertItemsAtIndexPaths:insertions];
         } completionHandler:^(BOOL finished) {
-            
+            [self selectFocusedAppIfNeeded];
         }];
     }
 }
@@ -806,25 +960,58 @@ static const CGFloat runningAnimationDuration = 1.0;
 - (void)updateCellWithImageForApp:(TemporaryApp *)app {
     dispatch_async(dispatch_get_main_queue(), ^{
 
-        NSIndexPath *path = [self indexPathForApp:app];
-        AppCell *item = (AppCell *)[self.collectionView itemAtIndexPath:path];
-        if (item != nil) {
-            
-            NSImage* fastCacheImage = [self.boxArtCache objectForKey:app.id];
-            if (fastCacheImage != nil) {
-                
-                [ImageFader transitionImageViewWithOldImageView:item.appCoverArt newImageViewBlock:^NSImageView * _Nonnull {
-                    NSImageView *newImageView = [[NSImageView alloc] init];
-                    [newImageView smoothRoundCornersWithCornerRadius:APP_CELL_CORNER_RADIUS];
-                    
-                    return newImageView;
-                } duration:0.3 image:fastCacheImage completionBlock:^(NSImageView * _Nonnull newImageView) {
-                    item.appCoverArt = newImageView;
-                    item.placeholderView.hidden = YES;
-                }];
-            }
+        if (app == self.focusedApp) {
+            [self updateLauncherFocus];
+        }
+        if ([self.steamGridCoverCache objectForKey:app.id] != nil) {
+            return;
+        }
+        NSImage* fastCacheImage = [self.boxArtCache objectForKey:app.id];
+        if (fastCacheImage != nil) {
+            [self transitionCellForApp:app toImage:fastCacheImage];
         }
     });
+}
+
+- (void)transitionCellForApp:(TemporaryApp *)app toImage:(NSImage *)image {
+    AppCell *item = [self cellForApp:app];
+    if (item == nil || item.appCoverArt == nil) {
+        return;
+    }
+    [ImageFader transitionImageViewWithOldImageView:item.appCoverArt newImageViewBlock:^NSImageView * _Nonnull {
+        NSImageView *newImageView = [[NSImageView alloc] init];
+        [newImageView smoothRoundCornersWithCornerRadius:APP_CELL_CORNER_RADIUS];
+        
+        return newImageView;
+    } duration:0.3 image:image completionBlock:^(NSImageView * _Nonnull newImageView) {
+        item.appCoverArt = newImageView;
+        item.placeholderView.hidden = YES;
+    }];
+}
+
+- (void)loadSteamGridCoverForApp:(TemporaryApp *)app {
+    if (!GameLauncherPanel.usesSteamGridDBCovers) {
+        return;
+    }
+    CGSize size = [SettingsClass appArtworkDimensionsFor:app.host.uuid];
+    [GameLauncherPanel loadCoverFor:app size:size completion:^(NSImage *image) {
+        if (image == nil || [self.steamGridCoverCache objectForKey:app.id] != nil) {
+            return;
+        }
+        [self.steamGridCoverCache setObject:image forKey:app.id];
+        [self transitionCellForApp:app toImage:image];
+    }];
+}
+
+/// After the SteamGridDB key or a game's match changed.
+- (void)reloadCovers {
+    [self.steamGridCoverCache removeAllObjects];
+    // The default artwork aspect ratio depends on whether covers come from SteamGridDB.
+    [self updateCollectionViewItemSize];
+    NSSet<NSIndexPath *> *selection = self.collectionView.selectionIndexPaths;
+    [self.collectionView reloadData];
+    self.collectionView.selectionIndexPaths = selection;
+    [self updateLauncherFocus];
 }
 
 // This function forces immediate decoding of the UIImage, rather

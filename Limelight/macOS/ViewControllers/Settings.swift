@@ -154,7 +154,12 @@ class SettingsClass: NSObject {
             }
         }
         
-        return CGSizeMake(300, 400)
+        return defaultAppArtworkDimensions
+    }
+
+    /// SteamGridDB covers are 2:3; the host's box art is 3:4.
+    static var defaultAppArtworkDimensions: CGSize {
+        GameLauncherPanel.usesSteamGridDBCovers ? CGSize(width: 300, height: 450) : CGSize(width: 300, height: 400)
     }
     
     @objc static func dimNonHoveredArtwork(for key: String) -> Bool {

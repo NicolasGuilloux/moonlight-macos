@@ -11,6 +11,7 @@ import SwiftUI
 /// Raw values are saved; they match the panes' values in earlier versions where the pane still exists.
 enum SettingsPaneType: Int, CaseIterable {
     case screens = 0
+    case library = 5
     case input = 2
     case app = 3
     case legacy = 4
@@ -19,6 +20,8 @@ enum SettingsPaneType: Int, CaseIterable {
         switch self {
         case .screens:
             return "Screens"
+        case .library:
+            return "Library"
         case .input:
             return "Input"
         case .app:
@@ -32,6 +35,8 @@ enum SettingsPaneType: Int, CaseIterable {
         switch self {
         case .screens:
             return "display"
+        case .library:
+            return "square.grid.2x2.fill"
         case .input:
             return "keyboard.fill"
         case .app:
@@ -45,6 +50,8 @@ enum SettingsPaneType: Int, CaseIterable {
         switch self {
         case .screens:
             return .blue
+        case .library:
+            return .orange
         case .input:
             return .purple
         case .app:
@@ -54,9 +61,9 @@ enum SettingsPaneType: Int, CaseIterable {
         }
     }
 
-    /// Host panes edit the host chosen in the toolbar; the Screens pane applies to every host.
+    /// Host panes edit the host chosen in the toolbar; the Screens and Library panes apply to every host.
     var isHostPane: Bool {
-        self != .screens
+        self != .screens && self != .library
     }
 }
 
@@ -109,8 +116,10 @@ struct Sidebar: View {
 
         List(selection: selectionBinding) {
             Section(header: Text("All Hosts")) {
-                PaneCellView(pane: .screens)
-                    .tag(SettingsPaneType.screens)
+                ForEach(SettingsPaneType.allCases.filter { !$0.isHostPane }, id: \.self) { pane in
+                    PaneCellView(pane: pane)
+                        .tag(pane)
+                }
             }
             Section(header: Text("Per Host")) {
                 ForEach(SettingsPaneType.allCases.filter(\.isHostPane), id: \.self) { pane in
@@ -134,6 +143,8 @@ struct Detail: View {
             switch pane {
             case .screens:
                 ScreensView()
+            case .library:
+                LibrarySettingsView()
             case .input:
                 SettingPaneLoader(settingsModel) {
                     InputView()
@@ -155,8 +166,13 @@ struct Detail: View {
             ToolbarItem(placement: .primaryAction) {
                 if pane.isHostPane {
                     HostPicker()
-                } else {
+                } else if pane == .screens {
                     ScreenPicker()
+                } else {
+                    // An empty toolbar changes the title layout; keep it the same in every pane.
+                    Text("Applies to All Hosts")
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 8)
                 }
             }
         }
@@ -293,7 +309,7 @@ struct AppView: View {
                     Divider()
 
                     FormCell(title: "Custom Artwork Dimensions", contentWidth: 0, content: {
-                        DimensionsInputView(widthBinding: $settingsModel.appArtworkWidth, heightBinding: $settingsModel.appArtworkHeight, placeholderDimensions: CGSize(width: 300, height: 400))
+                        DimensionsInputView(widthBinding: $settingsModel.appArtworkWidth, heightBinding: $settingsModel.appArtworkHeight, placeholderDimensions: SettingsClass.defaultAppArtworkDimensions)
                     })
                 }
             }

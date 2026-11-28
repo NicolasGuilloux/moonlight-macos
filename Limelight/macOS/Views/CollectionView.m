@@ -44,6 +44,31 @@ const NSEventModifierFlags modifierFlagsMask = NSEventModifierFlagShift | NSEven
     }
 }
 
+- (void)scrollWheel:(NSEvent *)event {
+    // In a horizontal layout, a vertical wheel or swipe scrolls sideways.
+    NSCollectionViewFlowLayout *flowLayout = (NSCollectionViewFlowLayout *)self.collectionViewLayout;
+    if ([flowLayout isKindOfClass:[NSCollectionViewFlowLayout class]] &&
+        flowLayout.scrollDirection == NSCollectionViewScrollDirectionHorizontal &&
+        fabs(event.scrollingDeltaY) > fabs(event.scrollingDeltaX)) {
+        CGEventRef cgEvent = CGEventCreateCopy(event.CGEvent);
+        if (cgEvent != NULL) {
+            CGEventSetIntegerValueField(cgEvent, kCGScrollWheelEventDeltaAxis2, CGEventGetIntegerValueField(cgEvent, kCGScrollWheelEventDeltaAxis1));
+            CGEventSetIntegerValueField(cgEvent, kCGScrollWheelEventDeltaAxis1, 0);
+            CGEventSetDoubleValueField(cgEvent, kCGScrollWheelEventFixedPtDeltaAxis2, CGEventGetDoubleValueField(cgEvent, kCGScrollWheelEventFixedPtDeltaAxis1));
+            CGEventSetDoubleValueField(cgEvent, kCGScrollWheelEventFixedPtDeltaAxis1, 0);
+            CGEventSetIntegerValueField(cgEvent, kCGScrollWheelEventPointDeltaAxis2, CGEventGetIntegerValueField(cgEvent, kCGScrollWheelEventPointDeltaAxis1));
+            CGEventSetIntegerValueField(cgEvent, kCGScrollWheelEventPointDeltaAxis1, 0);
+            NSEvent *horizontalEvent = [NSEvent eventWithCGEvent:cgEvent];
+            CFRelease(cgEvent);
+            if (horizontalEvent != nil) {
+                [super scrollWheel:horizontalEvent];
+                return;
+            }
+        }
+    }
+    [super scrollWheel:event];
+}
+
 - (void)controllerEvent:(MoonlightControllerEvent)event {
     [self performNavigationForControllerEvent:event];
 }
