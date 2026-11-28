@@ -267,7 +267,8 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
 
         case StreamShortcutDisconnectAndExit:
             [self performCloseStreamWindow:nil];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            // Leaves time for the stream to stop, which starts 0.25 s after the window closes.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 [NSApp terminate:nil];
             });
             break;
@@ -289,7 +290,16 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
         case StreamShortcutMinimize:
             [self.hidSupport releaseAllModifierKeys];
             [self uncaptureMouse];
-            [self.view.window miniaturize:self];
+            if ([self isWindowFullscreen]) {
+                // A full screen window can't go to the Dock: leave full screen first.
+                [self.view.window toggleFullScreen:self];
+                __weak typeof(self) weakSelf = self;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [weakSelf.view.window miniaturize:nil];
+                });
+            } else {
+                [self.view.window miniaturize:self];
+            }
             break;
 
         case StreamShortcutPasteText: {
@@ -511,7 +521,10 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
 
 - (IBAction)performCloseStreamWindow:(id)sender {
     [self.hidSupport releaseAllModifierKeys];
-    [self.nextResponder doCommandBySelector:@selector(performClose:)];
+    [self uncaptureMouse];
+    // Closing the window stops the stream. The window itself is closed: passing performClose: up the
+    // responder chain didn't reach it, and a borderless full screen window has no close button to simulate.
+    [self.view.window close];
 }
 
 - (IBAction)performCloseAndQuitApp:(id)sender {
