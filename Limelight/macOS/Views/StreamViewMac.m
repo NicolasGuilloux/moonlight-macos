@@ -48,6 +48,24 @@
     NSRectFill(dirtyRect);
 }
 
+- (void)setHidesCursor:(BOOL)hidesCursor {
+    _hidesCursor = hidesCursor;
+    [self.window invalidateCursorRectsForView:self];
+}
+
+- (void)resetCursorRects {
+    [super resetCursorRects];
+    if (self.hidesCursor) {
+        static NSCursor *blankCursor;
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(16, 16)];
+            blankCursor = [[NSCursor alloc] initWithImage:image hotSpot:NSZeroPoint];
+        });
+        [self addCursorRect:self.bounds cursor:blankCursor];
+    }
+}
+
 - (BOOL)performKeyEquivalent:(NSEvent *)event {
     return [self.keyboardNotifiable onKeyboardEquivalent:event];
 }

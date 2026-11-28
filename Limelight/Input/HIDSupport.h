@@ -12,6 +12,8 @@
 @interface HIDSupport : NSObject
 @property (atomic) BOOL shouldSendInputEvents;
 @property (atomic) TemporaryHost *host;
+/// Remote desktop mouse mode: the pointer's position is sent instead of its movement.
+@property (atomic) BOOL absoluteMouseMode;
 
 - (instancetype)init:(TemporaryHost *)host;
 
@@ -25,6 +27,13 @@
 - (void)mouseUp:(NSEvent *)event withButton:(int)button;
 - (void)mouseMoved:(NSEvent *)event;
 - (void)scrollWheel:(NSEvent *)event;
+/// Sends the pointer's position in a reference area, in remote desktop mouse mode.
+- (void)sendMousePositionX:(short)x y:(short)y width:(short)width height:(short)height;
+/// Types text on the host, independently of its keyboard layout.
+- (void)sendText:(NSString *)text;
+
+/// The character the key types with this Mac's keyboard layout and no modifier, or 0.
++ (unichar)layoutCharacterForKeyCode:(unsigned short)keyCode;
 
 - (void)rumbleLowFreqMotor:(unsigned short)lowFreqMotor highFreqMotor:(unsigned short)highFreqMotor;
 

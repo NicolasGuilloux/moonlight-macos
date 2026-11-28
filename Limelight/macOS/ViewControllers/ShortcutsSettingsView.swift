@@ -9,6 +9,9 @@
 import SwiftUI
 
 struct ShortcutsSettingsView: View {
+    /// Read by HIDSupport for every key typed in the stream.
+    @AppStorage("keyboardUsesMacLayout") private var keyboardUsesMacLayout = false
+
     var body: some View {
         ScrollView {
             VStack(spacing: FormLayout.sectionSpacing) {
@@ -16,12 +19,24 @@ struct ShortcutsSettingsView: View {
                     ShortcutRow(keys: [], label: "Click in the Stream", action: "Capture the mouse and keyboard")
                     Divider()
                     ShortcutRow(keys: ["⌃", "⌥"], action: "Release the mouse and keyboard")
+                    Divider()
+                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "Z"], action: "Capture or release the mouse and keyboard")
+                    Divider()
+                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "M"], action: "Switch between the game and remote desktop mouse modes")
+                    Divider()
+                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "C"], action: "Show or hide the pointer, in remote desktop mouse mode")
+                    Divider()
+                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "V"], action: "Type the clipboard's text on the host")
                 }
 
                 FormSection(title: "Window") {
+                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "X"], action: "Enter or exit full screen")
+                    Divider()
                     ShortcutRow(keys: ["⌃", "⌘", "F"], action: "Enter or exit full screen")
                     Divider()
                     ShortcutRow(keys: ["fn", "F"], action: "Enter or exit full screen")
+                    Divider()
+                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "D"], action: "Minimize the window")
                     Divider()
                     ShortcutRow(keys: ["⌘", "1"], action: "Resize the window to the stream's resolution")
                     Divider()
@@ -31,13 +46,23 @@ struct ShortcutsSettingsView: View {
                 }
 
                 FormSection(title: "Ending the Stream") {
-                    ShortcutRow(keys: ["⌘", "W"], action: "Choose to disconnect or to quit the game")
+                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "Q"], action: "Disconnect, and leave the game running")
                     Divider()
                     ShortcutRow(keys: ["⌃", "⌥", "W"], action: "Disconnect, and leave the game running")
                     Divider()
                     ShortcutRow(keys: ["⌃", "⇧", "W"], action: "Disconnect, and quit the game")
+                    Divider()
+                    ShortcutRow(keys: ["⌘", "W"], action: "Choose to disconnect or to quit the game")
+                    Divider()
+                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "E"], action: "Disconnect, and quit Moonlight")
 
-                    FormCaption("Other keys and shortcuts are sent to the host. Release the mouse and keyboard with ⌃⌥ to use other Mac shortcuts.")
+                    FormCaption("The ⌃⌥⇧ shortcuts are the same as in Moonlight for Windows and Linux. Other keys and shortcuts are sent to the host. Release the mouse and keyboard with ⌃⌥ to use other Mac shortcuts.")
+                }
+
+                FormSection(title: "Keyboard Layout") {
+                    ToggleCell(title: "Type with This Mac's Layout", boolBinding: $keyboardUsesMacLayout)
+
+                    FormCaption("Off, each key is sent by its position and the host's layout chooses the character, as in other Moonlight apps: set the host to your layout. On, letters, digits and punctuation are sent as this Mac types them, for a host left in US QWERTY; games then see the keys by letter, not by position.")
                 }
             }
             .padding()

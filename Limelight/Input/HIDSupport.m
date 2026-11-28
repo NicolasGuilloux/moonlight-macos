@@ -437,7 +437,41 @@ typedef enum {
 @property (nonatomic) id mouseDisconnectObserver;
 
 @property (nonatomic) BOOL useGCMouse;
+/// The Windows key code sent for each key held down, so its release sends the same one.
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *keysDown;
 @end
+
+/// User defaults key: send the key that types the same character with this Mac's layout, rather than the key at the same position.
+static NSString *const KeyboardUsesMacLayoutKey = @"keyboardUsesMacLayout";
+
+/// The Windows key code of the US key typing this character without Shift, or 0.
+static short usVirtualKeyForCharacter(unichar c) {
+    if (c >= 'a' && c <= 'z') {
+        return 'A' + (c - 'a');
+    }
+    if (c >= '0' && c <= '9') {
+        return c;
+    }
+    switch (c) {
+        case '-': return 0xBD;
+        case '=': return 0xBB;
+        case '[': return 0xDB;
+        case ']': return 0xDD;
+        case '\\': return 0xDC;
+        case ';': return 0xBA;
+        case '\'': return 0xDE;
+        case ',': return 0xBC;
+        case '.': return 0xBE;
+        case '/': return 0xBF;
+        case '`': return 0xC0;
+        default: return 0;
+    }
+}
+
+/// Whether a Windows key code is one of the keys that type characters: letters, digits and punctuation.
+static BOOL isCharacterVirtualKey(short vk) {
+    return (vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z') || (vk >= 0xBA && vk <= 0xC0) || (vk >= 0xDB && vk <= 0xDE) || vk == 0xE2;
+}
 
 @implementation HIDSupport
 
@@ -447,6 +481,7 @@ SwitchCommonOutputPacket_t switchRumblePacket;
     self = [super init];
     if (self) {
         self.host = host;
+        self.keysDown = [NSMutableDictionary dictionary];
         
         [self setupHidManager];
         
@@ -565,7 +600,7 @@ static CVReturn displayLinkOutputCallback(CVDisplayLinkRef displayLink,
     if (deltaX != 0 || deltaY != 0) {
         me.mouseDeltaX = 0;
         me.mouseDeltaY = 0;
-        if (me.shouldSendInputEvents) {
+        if (me.shouldSendInputEvents && !me.absoluteMouseMode) {
             LiSendMouseMoveEvent(deltaX, deltaY);
         }
     }
@@ -645,13 +680,18 @@ static CVReturn displayLinkOutputCallback(CVDisplayLinkRef displayLink,
 
 - (void)keyDown:(NSEvent *)event {
     if (self.shouldSendInputEvents) {
-        LiSendKeyboardEvent(0x8000 | [self translateKeyCodeWithEvent:event], KEY_ACTION_DOWN, [self translateKeyModifierWithEvent:event]);
+        short keyCode = [self translateKeyCodeWithEvent:event];
+        self.keysDown[@(event.keyCode)] = @(keyCode);
+        LiSendKeyboardEvent(0x8000 | keyCode, KEY_ACTION_DOWN, [self translateKeyModifierWithEvent:event]);
     }
 }
 
 - (void)keyUp:(NSEvent *)event {
     if (self.shouldSendInputEvents) {
-        LiSendKeyboardEvent(0x8000 | [self translateKeyCodeWithEvent:event], KEY_ACTION_UP, [self translateKeyModifierWithEvent:event]);
+        NSNumber *pressed = self.keysDown[@(event.keyCode)];
+        [self.keysDown removeObjectForKey:@(event.keyCode)];
+        short keyCode = pressed != nil ? pressed.shortValue : [self translateKeyCodeWithEvent:event];
+        LiSendKeyboardEvent(0x8000 | keyCode, KEY_ACTION_UP, [self translateKeyModifierWithEvent:event]);
     }
 }
 
@@ -692,9 +732,24 @@ static CVReturn displayLinkOutputCallback(CVDisplayLinkRef displayLink,
     }
     
     if (event.deltaX != 0 || event.deltaY != 0) {
-        if (self.shouldSendInputEvents) {
+        if (self.shouldSendInputEvents && !self.absoluteMouseMode) {
             LiSendMouseMoveEvent(event.deltaX, event.deltaY);
         }
+    }
+}
+
+- (void)sendMousePositionX:(short)x y:(short)y width:(short)width height:(short)height {
+    if (self.shouldSendInputEvents && width > 0 && height > 0) {
+        LiSendMousePositionEvent(x, y, width, height);
+    }
+}
+
+- (void)sendText:(NSString *)text {
+    // Sending both CR and LF would make two new lines on the host.
+    text = [text stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"];
+    const char *utf8 = text.UTF8String;
+    if (utf8 != NULL && strlen(utf8) > 0) {
+        LiSendUtf8TextEvent(utf8, (unsigned int)strlen(utf8));
     }
 }
 
@@ -1114,10 +1169,52 @@ static CVReturn displayLinkOutputCallback(CVDisplayLinkRef displayLink,
 }
 
 - (short)translateKeyCodeWithEvent:(NSEvent *)event {
-    if (![self.mappings objectForKey:@(event.keyCode)]) {
+    unsigned short keyCode = event.keyCode;
+    short vk;
+    if (keyCode == kVK_ANSI_Grave || keyCode == kVK_ISO_Section) {
+        // On ISO keyboards, the key left of 1 reports kVK_ISO_Section and the key right of the left Shift
+        // reports kVK_ANSI_Grave. On ANSI keyboards, kVK_ANSI_Grave is left of 1.
+        BOOL iso = KBGetLayoutType(LMGetKbdType()) == kKeyboardISO;
+        BOOL leftOfOne = iso ? keyCode == kVK_ISO_Section : keyCode == kVK_ANSI_Grave;
+        vk = leftOfOne ? 0xC0 : 0xE2;
+    } else if ([self.mappings objectForKey:@(keyCode)]) {
+        vk = [self.mappings[@(keyCode)] shortValue];
+    } else {
         return 0;
     }
-    return [self.mappings[@(event.keyCode)] shortValue];
+
+    // By default the key at the same position is sent, and the host's layout decides the character, like
+    // other Moonlight clients. Otherwise, the US key typing the same character as this Mac's layout is sent,
+    // for a host in US QWERTY.
+    if (isCharacterVirtualKey(vk) && [NSUserDefaults.standardUserDefaults boolForKey:KeyboardUsesMacLayoutKey]) {
+        short layoutVK = usVirtualKeyForCharacter([HIDSupport layoutCharacterForKeyCode:keyCode]);
+        if (layoutVK != 0) {
+            return layoutVK;
+        }
+    }
+    return vk;
+}
+
++ (unichar)layoutCharacterForKeyCode:(unsigned short)keyCode {
+    TISInputSourceRef source = TISCopyCurrentKeyboardLayoutInputSource();
+    if (source == NULL) {
+        return 0;
+    }
+    unichar character = 0;
+    CFDataRef data = (CFDataRef)TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData);
+    if (data != NULL) {
+        const UCKeyboardLayout *layout = (const UCKeyboardLayout *)CFDataGetBytePtr(data);
+        UInt32 deadKeyState = 0;
+        UniChar chars[4];
+        UniCharCount length = 0;
+        OSStatus status = UCKeyTranslate(layout, keyCode, kUCKeyActionDown, 0, LMGetKbdType(),
+                                         kUCKeyTranslateNoDeadKeysBit, &deadKeyState, 4, &length, chars);
+        if (status == noErr && length == 1) {
+            character = [[NSString stringWithCharacters:chars length:1].lowercaseString characterAtIndex:0];
+        }
+    }
+    CFRelease(source);
+    return character;
 }
 
 - (char)translateKeyModifierWithEvent:(NSEvent *)event {

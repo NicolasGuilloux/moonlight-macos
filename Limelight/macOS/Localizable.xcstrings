@@ -691,6 +691,16 @@
         }
       }
     },
+    "Capture or release the mouse and keyboard" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capturer ou libérer la souris et le clavier"
+          }
+        }
+      }
+    },
     "Capture the mouse and keyboard" : {
       "localizations" : {
         "fr" : {
@@ -1007,6 +1017,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se déconnecter et laisser le jeu tourner"
+          }
+        }
+      }
+    },
+    "Disconnect, and quit Moonlight" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se déconnecter et quitter Moonlight"
           }
         }
       }
@@ -1653,6 +1673,16 @@
         }
       }
     },
+    "Keyboard Layout" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disposition du clavier"
+          }
+        }
+      }
+    },
     "Language" : {
       "localizations" : {
         "fr" : {
@@ -1859,6 +1889,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minimal"
+          }
+        }
+      }
+    },
+    "Minimize the window" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Placer la fenêtre dans le Dock"
           }
         }
       }
@@ -2153,6 +2193,16 @@
         }
       }
     },
+    "Off, each key is sent by its position and the host's layout chooses the character, as in other Moonlight apps: set the host to your layout. On, letters, digits and punctuation are sent as this Mac types them, for a host left in US QWERTY; games then see the keys by letter, not by position." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactivé, chaque touche est envoyée selon sa position et la disposition de l'hôte choisit le caractère, comme dans les autres apps Moonlight : réglez l'hôte sur votre disposition. Activé, les lettres, chiffres et signes sont envoyés tels que ce Mac les tape, pour un hôte resté en QWERTY américain ; les jeux voient alors les touches par lettre, et non par position."
+          }
+        }
+      }
+    },
     "Official" : {
       "localizations" : {
         "fr" : {
@@ -2259,16 +2309,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Optimiser les réglages des jeux"
-          }
-        }
-      }
-    },
-    "Other keys and shortcuts are sent to the host. Release the mouse and keyboard with ⌃⌥ to use other Mac shortcuts." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les autres touches et raccourcis sont envoyés à l'hôte. Libérez la souris et le clavier avec ⌃⌥ pour utiliser les autres raccourcis du Mac."
           }
         }
       }
@@ -3023,6 +3063,16 @@
         }
       }
     },
+    "Show or hide the pointer, in remote desktop mouse mode" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher ou masquer le pointeur, en mode souris bureau à distance"
+          }
+        }
+      }
+    },
     "Show the icon in the menu bar" : {
       "localizations" : {
         "fr" : {
@@ -3256,6 +3306,16 @@
         }
       }
     },
+    "Switch between the game and remote desktop mouse modes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passer du mode souris jeu au mode bureau à distance, et inversement"
+          }
+        }
+      }
+    },
     "Switch or add hosts" : {
       "localizations" : {
         "fr" : {
@@ -3336,12 +3396,42 @@
         }
       }
     },
+    "The ⌃⌥⇧ shortcuts are the same as in Moonlight for Windows and Linux. Other keys and shortcuts are sent to the host. Release the mouse and keyboard with ⌃⌥ to use other Mac shortcuts." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les raccourcis ⌃⌥⇧ sont les mêmes que dans Moonlight pour Windows et Linux. Les autres touches et raccourcis sont envoyés à l'hôte. Libérez la souris et le clavier avec ⌃⌥ pour utiliser les autres raccourcis du Mac."
+          }
+        }
+      }
+    },
     "Try Again" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réessayer"
+          }
+        }
+      }
+    },
+    "Type the clipboard's text on the host" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taper le texte du presse-papiers sur l'hôte"
+          }
+        }
+      }
+    },
+    "Type with This Mac's Layout" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taper avec la disposition de ce Mac"
           }
         }
       }

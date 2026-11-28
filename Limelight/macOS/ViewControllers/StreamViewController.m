@@ -46,6 +46,12 @@
 @property (nonatomic, readonly) MoonlightStreamWindow *streamWindow;
 
 @property (nonatomic) IOPMAssertionID powerAssertionID;
+/// ⌃⌥ was pressed alone: releasing it releases the mouse and keyboard.
+@property (nonatomic) BOOL releaseComboArmed;
+/// The key of the last shortcut, whose release isn't sent to the host.
+@property (nonatomic) NSInteger shortcutKeyCode;
+/// In remote desktop mouse mode, whether the Mac's pointer shows over the stream.
+@property (nonatomic) BOOL showsLocalCursor;
 
 @end
 
@@ -59,6 +65,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    self.shortcutKeyCode = -1;
     
     self.cursorHiddenCounter = 0;
     
@@ -162,23 +169,185 @@
 
 - (void)flagsChanged:(NSEvent *)event {
     [self.hidSupport flagsChanged:event];
-    
-    if (event.modifierFlags == 786721) {
-        [self.hidSupport releaseAllModifierKeys];
-        [self uncaptureMouse];
+
+    // ⌃⌥ pressed and released alone releases the mouse and keyboard. Waiting for the release
+    // leaves ⌃⌥⇧ shortcuts and ⌃⌥ shortcuts on the host working.
+    const NSEventModifierFlags control = NSEventModifierFlagControl, option = NSEventModifierFlagOption;
+    const NSEventModifierFlags flags = event.modifierFlags & (NSEventModifierFlagShift | control | option | NSEventModifierFlagCommand);
+    if (flags == (control | option)) {
+        self.releaseComboArmed = self.hidSupport.shouldSendInputEvents;
+    } else if (flags == 0) {
+        if (self.releaseComboArmed) {
+            self.releaseComboArmed = NO;
+            [self.hidSupport releaseAllModifierKeys];
+            [self uncaptureMouse];
+        }
+    } else if (flags != control && flags != option) {
+        self.releaseComboArmed = NO;
     }
 }
 
 - (void)keyDown:(NSEvent *)event {
+    self.releaseComboArmed = NO;
+    if ([self handleStreamShortcut:event]) {
+        return;
+    }
     [self.hidSupport keyDown:event];
 }
 
 - (void)keyUp:(NSEvent *)event {
+    if (event.keyCode == self.shortcutKeyCode) {
+        self.shortcutKeyCode = -1;
+        return;
+    }
     [self.hidSupport keyUp:event];
 }
 
 
+#pragma mark - Stream Shortcuts
+
+typedef NS_ENUM(NSInteger, StreamShortcut) {
+    StreamShortcutNone,
+    StreamShortcutDisconnect,
+    StreamShortcutDisconnectAndExit,
+    StreamShortcutToggleCapture,
+    StreamShortcutToggleFullScreen,
+    StreamShortcutMinimize,
+    StreamShortcutPasteText,
+    StreamShortcutToggleMouseMode,
+    StreamShortcutToggleCursor,
+};
+
+/// The ⌃⌥⇧ shortcuts of Moonlight on other computers. The letter is looked up with the Mac's keyboard
+/// layout first, then by its position on a US keyboard, so that every layout can reach them.
+- (StreamShortcut)streamShortcutForEvent:(NSEvent *)event {
+    const NSEventModifierFlags flags = event.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagCommand);
+    if (flags != (NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption)) {
+        return StreamShortcutNone;
+    }
+    static const struct { unichar letter; unsigned short keyCode; StreamShortcut shortcut; } shortcuts[] = {
+        {'q', kVK_ANSI_Q, StreamShortcutDisconnect},
+        {'e', kVK_ANSI_E, StreamShortcutDisconnectAndExit},
+        {'z', kVK_ANSI_Z, StreamShortcutToggleCapture},
+        {'x', kVK_ANSI_X, StreamShortcutToggleFullScreen},
+        {'d', kVK_ANSI_D, StreamShortcutMinimize},
+        {'v', kVK_ANSI_V, StreamShortcutPasteText},
+        {'m', kVK_ANSI_M, StreamShortcutToggleMouseMode},
+        {'c', kVK_ANSI_C, StreamShortcutToggleCursor},
+    };
+    const size_t count = sizeof(shortcuts) / sizeof(shortcuts[0]);
+    unichar letter = [HIDSupport layoutCharacterForKeyCode:event.keyCode];
+    for (size_t i = 0; i < count; i++) {
+        if (shortcuts[i].letter == letter) {
+            return shortcuts[i].shortcut;
+        }
+    }
+    for (size_t i = 0; i < count; i++) {
+        if (shortcuts[i].keyCode == event.keyCode) {
+            return shortcuts[i].shortcut;
+        }
+    }
+    return StreamShortcutNone;
+}
+
+- (BOOL)handleStreamShortcut:(NSEvent *)event {
+    StreamShortcut shortcut = [self streamShortcutForEvent:event];
+    if (shortcut == StreamShortcutNone) {
+        return NO;
+    }
+    self.shortcutKeyCode = event.keyCode;
+    if (event.isARepeat) {
+        return YES;
+    }
+
+    switch (shortcut) {
+        case StreamShortcutDisconnect:
+            [self performCloseStreamWindow:nil];
+            break;
+
+        case StreamShortcutDisconnectAndExit:
+            [self performCloseStreamWindow:nil];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [NSApp terminate:nil];
+            });
+            break;
+
+        case StreamShortcutToggleCapture:
+            [self.hidSupport releaseAllModifierKeys];
+            if (self.hidSupport.shouldSendInputEvents) {
+                [self uncaptureMouse];
+            } else {
+                [self captureMouse];
+            }
+            break;
+
+        case StreamShortcutToggleFullScreen:
+            [self.hidSupport releaseAllModifierKeys];
+            [self.view.window toggleFullScreen:self];
+            break;
+
+        case StreamShortcutMinimize:
+            [self.hidSupport releaseAllModifierKeys];
+            [self uncaptureMouse];
+            [self.view.window miniaturize:self];
+            break;
+
+        case StreamShortcutPasteText: {
+            [self.hidSupport releaseAllModifierKeys];
+            NSString *text = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
+            if (text.length > 0) {
+                [self.hidSupport sendText:text];
+            }
+            break;
+        }
+
+        case StreamShortcutToggleMouseMode: {
+            BOOL captured = self.hidSupport.shouldSendInputEvents;
+            [self uncaptureMouse];
+            self.hidSupport.absoluteMouseMode = !self.hidSupport.absoluteMouseMode;
+            if (captured) {
+                [self captureMouse];
+            }
+            break;
+        }
+
+        case StreamShortcutToggleCursor:
+            // Like Moonlight elsewhere, only in remote desktop mouse mode.
+            if (self.hidSupport.absoluteMouseMode) {
+                self.showsLocalCursor = !self.showsLocalCursor;
+                self.streamView.hidesCursor = self.hidSupport.shouldSendInputEvents && !self.showsLocalCursor;
+            }
+            break;
+
+        case StreamShortcutNone:
+            break;
+    }
+    return YES;
+}
+
+/// In remote desktop mouse mode, sends where the pointer is over the picture, which keeps its aspect ratio.
+- (void)sendMousePositionForEvent:(NSEvent *)event {
+    CGFloat streamWidth = [self.class getResolution].width, streamHeight = [self.class getResolution].height;
+    NSRect bounds = self.view.bounds;
+    if (streamWidth <= 0 || streamHeight <= 0 || NSIsEmptyRect(bounds)) {
+        return;
+    }
+    CGFloat scale = MIN(bounds.size.width / streamWidth, bounds.size.height / streamHeight);
+    CGFloat width = floor(streamWidth * scale), height = floor(streamHeight * scale);
+    CGFloat left = (bounds.size.width - width) / 2, top = (bounds.size.height - height) / 2;
+
+    NSPoint point = [self.view convertPoint:event.locationInWindow fromView:nil];
+    CGFloat yFromTop = self.view.isFlipped ? point.y : bounds.size.height - point.y;
+    CGFloat x = MIN(MAX(point.x - left, 0), width - 1);
+    CGFloat y = MIN(MAX(yFromTop - top, 0), height - 1);
+    [self.hidSupport sendMousePositionX:(short)x y:(short)y width:(short)width height:(short)height];
+}
+
+
 - (void)mouseDown:(NSEvent *)event {
+    if (self.hidSupport.absoluteMouseMode) {
+        [self sendMousePositionForEvent:event];
+    }
     [self.hidSupport mouseDown:event withButton:BUTTON_LEFT];
     [self captureMouse];
 }
@@ -212,19 +381,35 @@
 }
 
 - (void)mouseMoved:(NSEvent *)event {
-    [self.hidSupport mouseMoved:event];
+    if (self.hidSupport.absoluteMouseMode) {
+        [self sendMousePositionForEvent:event];
+    } else {
+        [self.hidSupport mouseMoved:event];
+    }
 }
 
 - (void)mouseDragged:(NSEvent *)event {
-    [self.hidSupport mouseMoved:event];
+    if (self.hidSupport.absoluteMouseMode) {
+        [self sendMousePositionForEvent:event];
+    } else {
+        [self.hidSupport mouseMoved:event];
+    }
 }
 
 - (void)rightMouseDragged:(NSEvent *)event {
-    [self.hidSupport mouseMoved:event];
+    if (self.hidSupport.absoluteMouseMode) {
+        [self sendMousePositionForEvent:event];
+    } else {
+        [self.hidSupport mouseMoved:event];
+    }
 }
 
 - (void)otherMouseDragged:(NSEvent *)event {
-    [self.hidSupport mouseMoved:event];
+    if (self.hidSupport.absoluteMouseMode) {
+        [self sendMousePositionForEvent:event];
+    } else {
+        [self.hidSupport mouseMoved:event];
+    }
 }
 
 - (void)scrollWheel:(NSEvent *)event {
@@ -255,6 +440,11 @@
 #pragma mark - KeyboardNotifiable
 
 - (BOOL)onKeyboardEquivalent:(NSEvent *)event {
+    self.releaseComboArmed = NO;
+    if ([self handleStreamShortcut:event]) {
+        return YES;
+    }
+
     const NSEventModifierFlags modifierFlags = NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagCommand | NSEventModifierFlagFunction;
     const NSEventModifierFlags eventModifierFlags = event.modifierFlags & modifierFlags;
     
@@ -345,17 +535,22 @@
 }
 
 - (void)captureMouse {
-    CGAssociateMouseAndMouseCursorPosition(NO);
-    if (self.cursorHiddenCounter == 0) {
-        [NSCursor hide];
-        self.cursorHiddenCounter ++;
+    if (self.hidSupport.absoluteMouseMode) {
+        // Remote desktop mouse mode: the pointer moves freely, and is hidden over the stream only.
+        self.streamView.hidesCursor = !self.showsLocalCursor;
+    } else {
+        CGAssociateMouseAndMouseCursorPosition(NO);
+        if (self.cursorHiddenCounter == 0) {
+            [NSCursor hide];
+            self.cursorHiddenCounter ++;
+        }
+
+        CGRect rectInWindow = [self.view convertRect:self.view.bounds toView:nil];
+        CGRect rectInScreen = [self.view.window convertRectToScreen:rectInWindow];
+        CGFloat screenHeight = self.view.window.screen.frame.size.height;
+        CGPoint cursorPoint = CGPointMake(CGRectGetMidX(rectInScreen), screenHeight - CGRectGetMidY(rectInScreen));
+        CGWarpMouseCursorPosition(cursorPoint);
     }
-    
-    CGRect rectInWindow = [self.view convertRect:self.view.bounds toView:nil];
-    CGRect rectInScreen = [self.view.window convertRectToScreen:rectInWindow];
-    CGFloat screenHeight = self.view.window.screen.frame.size.height;
-    CGPoint cursorPoint = CGPointMake(CGRectGetMidX(rectInScreen), screenHeight - CGRectGetMidY(rectInScreen));
-    CGWarpMouseCursorPosition(cursorPoint);
     
     [self enableMenuItems:NO];
     
@@ -372,6 +567,7 @@
         [NSCursor unhide];
         self.cursorHiddenCounter --;
     }
+    self.streamView.hidesCursor = NO;
     
     [self enableMenuItems:YES];
     
