@@ -71,12 +71,32 @@
         }
       }
     },
+    "%@ free of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ libres sur %2$@"
+          }
+        }
+      }
+    },
     "%@ is hidden. Show hidden games in the launcher's Settings › Library." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ est masqué. Affichez les jeux masqués dans Réglages › Bibliothèque."
+          }
+        }
+      }
+    },
+    "%@ is installed on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ est installé sur %2$@"
           }
         }
       }
@@ -131,12 +151,52 @@
         }
       }
     },
+    "%@ left" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ restantes"
+          }
+        }
+      }
+    },
+    "%@ of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sur %2$@"
+          }
+        }
+      }
+    },
     "%@ played" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ de jeu"
+          }
+        }
+      }
+    },
+    "%@ played on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ de jeu sur le PC"
+          }
+        }
+      }
+    },
+    "%@ started on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ a démarré sur %2$@"
           }
         }
       }
@@ -151,12 +211,92 @@
         }
       }
     },
+    "%@ used by games" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ utilisés par les jeux"
+          }
+        }
+      }
+    },
+    "%@ was closed on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ a été fermé sur %2$@"
+          }
+        }
+      }
+    },
+    "%@ was uninstalled from %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ a été désinstallé de %2$@"
+          }
+        }
+      }
+    },
+    "%@ · %lld available" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld disponibles"
+          }
+        }
+      }
+    },
+    "%@/s" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/s"
+          }
+        }
+      }
+    },
+    "%@: %@ free" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ : %2$@ libres"
+          }
+        }
+      }
+    },
     "%lld FPS" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld i/s"
+          }
+        }
+      }
+    },
+    "%lld games" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld jeux"
+          }
+        }
+      }
+    },
+    "%lld games in %@'s library" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld jeux dans la bibliothèque de %2$@"
           }
         }
       }
@@ -197,6 +337,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "0 = illimité"
+          }
+        }
+      }
+    },
+    "1 game" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 jeu"
+          }
+        }
+      }
+    },
+    "1 game in %@'s library" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 jeu dans la bibliothèque de %@"
           }
         }
       }
@@ -361,12 +521,32 @@
         }
       }
     },
+    "Add an app named “Sunlight” in Sunshine, running “sunlight launch”, to start Sunlight's games." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez dans Sunshine une app nommée « Sunlight » qui exécute « sunlight launch » pour lancer les jeux de Sunlight."
+          }
+        }
+      }
+    },
     "Add games to the host's app list to see them here." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajoutez des jeux à la liste d'apps de l'hôte pour les voir ici."
+          }
+        }
+      }
+    },
+    "Address" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse"
           }
         }
       }
@@ -387,6 +567,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tous"
+          }
+        }
+      }
+    },
+    "All Categories" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les catégories"
           }
         }
       }
@@ -451,6 +641,16 @@
         }
       }
     },
+    "Approved. Loading the library…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approuvé. Chargement de la bibliothèque…"
+          }
+        }
+      }
+    },
     "Artwork" : {
       "localizations" : {
         "fr" : {
@@ -497,6 +697,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Artwork · SteamGridDB"
+          }
+        }
+      }
+    },
+    "Artwork · Sunlight" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artworks · Sunlight"
           }
         }
       }
@@ -741,6 +951,36 @@
         }
       }
     },
+    "Cancel Installation" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler l'installation"
+          }
+        }
+      }
+    },
+    "Cancel the Installation" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler l'installation"
+          }
+        }
+      }
+    },
+    "Cancelling this update would uninstall %@. Pause or cancel it on the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler cette mise à jour désinstallerait %@. Mettez-la en pause ou annulez-la sur le PC."
+          }
+        }
+      }
+    },
     "Capture or release the mouse and keyboard" : {
       "localizations" : {
         "fr" : {
@@ -757,6 +997,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Capturer la souris et le clavier"
+          }
+        }
+      }
+    },
+    "Categories" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catégories"
           }
         }
       }
@@ -861,6 +1111,16 @@
         }
       }
     },
+    "Close" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer"
+          }
+        }
+      }
+    },
     "Coming Soon" : {
       "localizations" : {
         "fr" : {
@@ -881,12 +1141,52 @@
         }
       }
     },
+    "Companion" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compagnon"
+          }
+        }
+      }
+    },
+    "Confirm on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À confirmer sur le PC"
+          }
+        }
+      }
+    },
+    "Confirm the installation of %@ on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmez l'installation de %@ sur le PC"
+          }
+        }
+      }
+    },
     "Connected" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connecté"
+          }
+        }
+      }
+    },
+    "Connected · version %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecté · version %@"
           }
         }
       }
@@ -911,6 +1211,16 @@
         }
       }
     },
+    "Connecting to Sunlight…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion à Sunlight…"
+          }
+        }
+      }
+    },
     "Connecting…" : {
       "localizations" : {
         "fr" : {
@@ -927,6 +1237,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connexion"
+          }
+        }
+      }
+    },
+    "Contacting Sunlight…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion à Sunlight…"
           }
         }
       }
@@ -977,6 +1297,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manettes, pilotes et fenêtre du stream, pour chaque machine"
+          }
+        }
+      }
+    },
+    "Couldn't cancel the installation of %@: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'annuler l'installation de %1$@ : %2$@"
+          }
+        }
+      }
+    },
+    "Couldn't change %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de modifier %@"
+          }
+        }
+      }
+    },
+    "Couldn't change the download of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de modifier le téléchargement de %@"
+          }
+        }
+      }
+    },
+    "Couldn't install %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'installer %@"
+          }
+        }
+      }
+    },
+    "Couldn't start %@: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lancer %1$@ : %2$@"
+          }
+        }
+      }
+    },
+    "Couldn't stop %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'arrêter %@"
+          }
+        }
+      }
+    },
+    "Couldn't uninstall %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de désinstaller %@"
+          }
+        }
+      }
+    },
+    "Couldn't update %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de mettre à jour %@"
           }
         }
       }
@@ -1171,6 +1571,16 @@
         }
       }
     },
+    "Downloading" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargement"
+          }
+        }
+      }
+    },
     "Downloads" : {
       "localizations" : {
         "fr" : {
@@ -1291,6 +1701,16 @@
         }
       }
     },
+    "Every game of the library is installed." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les jeux de la bibliothèque sont installés."
+          }
+        }
+      }
+    },
     "Every minute" : {
       "localizations" : {
         "fr" : {
@@ -1331,6 +1751,26 @@
         }
       }
     },
+    "For games installed from this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour les jeux installés depuis ce Mac"
+          }
+        }
+      }
+    },
+    "For games started through Sunlight, when the stream doesn't open" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour les jeux lancés avec Sunlight, quand le stream ne s'ouvre pas"
+          }
+        }
+      }
+    },
     "For the service that will install games on the host" : {
       "localizations" : {
         "fr" : {
@@ -1361,6 +1801,16 @@
         }
       }
     },
+    "Forget the pairing on this Mac and on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oublier le jumelage sur ce Mac et sur le PC"
+          }
+        }
+      }
+    },
     "Forget this screen" : {
       "localizations" : {
         "fr" : {
@@ -1377,6 +1827,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Oublier l'écran supprime ses réglages modifiés. Il revient avec les réglages par défaut quand il est reconnecté."
+          }
+        }
+      }
+    },
+    "Found automatically on the local network; type one for a PC on another network" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouvée automatiquement sur le réseau local ; saisissez-en une pour un PC sur un autre réseau"
+          }
+        }
+      }
+    },
+    "Found, not paired" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouvé, non jumelé"
           }
         }
       }
@@ -1441,12 +1911,32 @@
         }
       }
     },
+    "Full support" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prise en charge complète"
+          }
+        }
+      }
+    },
     "Game Modes" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modes de jeu"
+          }
+        }
+      }
+    },
+    "Game Started" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeu démarré"
           }
         }
       }
@@ -1487,6 +1977,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jeux"
+          }
+        }
+      }
+    },
+    "Games started on the PC itself, as Sunlight reports them" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeux lancés sur le PC lui-même, signalés par Sunlight"
+          }
+        }
+      }
+    },
+    "Games you can install on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeux à installer sur %@"
           }
         }
       }
@@ -1723,6 +2233,16 @@
         }
       }
     },
+    "In All, the games Sunlight can install on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans Tous, les jeux que Sunlight peut installer sur le PC"
+          }
+        }
+      }
+    },
     "Information" : {
       "localizations" : {
         "fr" : {
@@ -1753,6 +2273,46 @@
         }
       }
     },
+    "Install Sunlight next to Sunshine on %@ to see the games you own there and install them in the background." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installez Sunlight à côté de Sunshine sur %@ pour voir les jeux que vous y possédez et les installer en arrière-plan."
+          }
+        }
+      }
+    },
+    "Install Sunlight on the PC to install games and see their details from this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installez Sunlight sur le PC pour installer des jeux et voir leurs détails depuis ce Mac"
+          }
+        }
+      }
+    },
+    "Install on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installer sur %@"
+          }
+        }
+      }
+    },
+    "Install this game on %@, without streaming" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installer ce jeu sur %@, sans stream"
+          }
+        }
+      }
+    },
     "Installation" : {
       "localizations" : {
         "fr" : {
@@ -1763,12 +2323,32 @@
         }
       }
     },
+    "Installation Finished" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installation terminée"
+          }
+        }
+      }
+    },
     "Installation folder" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dossier d'installation"
+          }
+        }
+      }
+    },
+    "Installations started with Sunlight on the PC, while Moonlight is open" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installations lancées avec Sunlight sur le PC, quand Moonlight est ouvert"
           }
         }
       }
@@ -1793,6 +2373,16 @@
         }
       }
     },
+    "Installing %@ on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installation de %1$@ sur %2$@"
+          }
+        }
+      }
+    },
     "Installing games from %@'s library, in the background, will come in a future version." : {
       "localizations" : {
         "fr" : {
@@ -1809,6 +2399,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Langue de l'interface"
+          }
+        }
+      }
+    },
+    "Its files are deleted from the PC. The store may ask for a confirmation on the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses fichiers sont supprimés du PC. La boutique peut demander une confirmation sur le PC."
           }
         }
       }
@@ -1943,6 +2543,16 @@
         }
       }
     },
+    "Libraries on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bibliothèques sur %@"
+          }
+        }
+      }
+    },
     "Library" : {
       "localizations" : {
         "fr" : {
@@ -1959,6 +2569,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chargement des jeux…"
+          }
+        }
+      }
+    },
+    "Loading Sunlight's library…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement de la bibliothèque de Sunlight…"
           }
         }
       }
@@ -2213,6 +2833,36 @@
         }
       }
     },
+    "Needs Sunlight on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nécessite Sunlight sur %@"
+          }
+        }
+      }
+    },
+    "Needs Sunlight on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nécessite Sunlight sur le PC"
+          }
+        }
+      }
+    },
+    "Needs a newer Sunlight on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nécessite une version plus récente de Sunlight sur le PC"
+          }
+        }
+      }
+    },
     "Needs macOS 13 or later" : {
       "localizations" : {
         "fr" : {
@@ -2289,6 +2939,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun hôte"
+          }
+        }
+      }
+    },
+    "No answer from Sunlight." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de réponse de Sunlight."
           }
         }
       }
@@ -2383,6 +3043,16 @@
         }
       }
     },
+    "Not Installed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non installé"
+          }
+        }
+      }
+    },
     "Not Paired" : {
       "localizations" : {
         "fr" : {
@@ -2399,6 +3069,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non pris en charge"
+          }
+        }
+      }
+    },
+    "Not found" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introuvable"
+          }
+        }
+      }
+    },
+    "Not installed on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non installé sur %@"
+          }
+        }
+      }
+    },
+    "Not installed on %@ · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non installé sur %1$@ · %2$@"
           }
         }
       }
@@ -2503,6 +3203,26 @@
         }
       }
     },
+    "On the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur le PC"
+          }
+        }
+      }
+    },
+    "On the PC, approve this PIN in Sunlight's web page, under Devices, or with this command:" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur le PC, approuvez ce code dans la page web de Sunlight, sous Appareils, ou avec cette commande :"
+          }
+        }
+      }
+    },
     "On the selected machine" : {
       "localizations" : {
         "fr" : {
@@ -2603,6 +3323,16 @@
         }
       }
     },
+    "PIN %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code %@"
+          }
+        }
+      }
+    },
     "Pair" : {
       "localizations" : {
         "fr" : {
@@ -2619,6 +3349,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jumeler avec %@"
+          }
+        }
+      }
+    },
+    "Pair with Sunlight" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumeler avec Sunlight"
+          }
+        }
+      }
+    },
+    "Pair with Sunlight…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumeler avec Sunlight…"
+          }
+        }
+      }
+    },
+    "Paired, can't be reached" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumelé, injoignable"
+          }
+        }
+      }
+    },
+    "Pairing Cancelled" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumelage annulé"
           }
         }
       }
@@ -2643,12 +3413,62 @@
         }
       }
     },
+    "Pairing…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumelage…"
+          }
+        }
+      }
+    },
+    "Pair…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumeler…"
+          }
+        }
+      }
+    },
+    "Partial support" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prise en charge partielle"
+          }
+        }
+      }
+    },
     "Paste your key" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Collez votre clé"
+          }
+        }
+      }
+    },
+    "Pause" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "Paused" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En pause"
           }
         }
       }
@@ -2773,6 +3593,26 @@
         }
       }
     },
+    "Publisher" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Éditeur"
+          }
+        }
+      }
+    },
+    "Queued" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En file d'attente"
+          }
+        }
+      }
+    },
     "Quick access to recent games and installations" : {
       "localizations" : {
         "fr" : {
@@ -2843,6 +3683,16 @@
         }
       }
     },
+    "Read More" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire la suite"
+          }
+        }
+      }
+    },
     "Ready" : {
       "localizations" : {
         "fr" : {
@@ -2869,6 +3719,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Récents"
+          }
+        }
+      }
+    },
+    "Reconnecting to Sunlight…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnexion à Sunlight…"
           }
         }
       }
@@ -2969,6 +3829,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rafraîchir les artworks"
+          }
+        }
+      }
+    },
+    "Reloading the artwork of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechargement des artworks de %@"
           }
         }
       }
@@ -3133,6 +4003,16 @@
         }
       }
     },
+    "Resume Download" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprendre"
+          }
+        }
+      }
+    },
     "Resume the stream" : {
       "localizations" : {
         "fr" : {
@@ -3249,6 +4129,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Écrans"
+          }
+        }
+      }
+    },
+    "Screenshots" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captures d'écran"
           }
         }
       }
@@ -3433,6 +4323,16 @@
         }
       }
     },
+    "Show Less" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher moins"
+          }
+        }
+      }
+    },
     "Show games available to install" : {
       "localizations" : {
         "fr" : {
@@ -3449,6 +4349,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher les jeux masqués"
+          }
+        }
+      }
+    },
+    "Show only the games of a category or with a tag, from Sunlight" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher seulement les jeux d'une catégorie ou d'un tag, d'après Sunlight"
           }
         }
       }
@@ -3499,6 +4409,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Affiché sous la jaquette et, sans logo, dans le lanceur. Laissez vide pour utiliser le nom de l'hôte."
+          }
+        }
+      }
+    },
+    "Shown when Sunlight runs on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiché quand Sunlight fonctionne sur le PC"
           }
         }
       }
@@ -3716,6 +4636,116 @@
         }
       }
     },
+    "Sunlight Wasn't Found" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight introuvable"
+          }
+        }
+      }
+    },
+    "Sunlight approved the pairing without sending a token." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight a approuvé le jumelage sans envoyer de jeton."
+          }
+        }
+      }
+    },
+    "Sunlight can't be reached: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight est injoignable : %@"
+          }
+        }
+      }
+    },
+    "Sunlight can't install this game" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight ne peut pas installer ce jeu"
+          }
+        }
+      }
+    },
+    "Sunlight doesn't recognize this Mac any more. Pair again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight ne reconnaît plus ce Mac. Jumelez-le à nouveau."
+          }
+        }
+      }
+    },
+    "Sunlight isn't connected." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight n'est pas connecté."
+          }
+        }
+      }
+    },
+    "Sunlight on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight sur %@"
+          }
+        }
+      }
+    },
+    "Sunlight runs on %@. Pair with it to see the games you own, install them in the background and follow their downloads." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight fonctionne sur %@. Jumelez-le pour voir les jeux que vous possédez, les installer en arrière-plan et suivre leurs téléchargements."
+          }
+        }
+      }
+    },
+    "Sunlight sent an answer this version can't read." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight a envoyé une réponse que cette version ne sait pas lire."
+          }
+        }
+      }
+    },
+    "Sunlight wasn't found on the network." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight est introuvable sur le réseau."
+          }
+        }
+      }
+    },
+    "Sunlight wasn't found on the network. Check that it runs on the PC, or type its address in Settings › Machines." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight est introuvable sur le réseau. Vérifiez qu'il fonctionne sur le PC, ou saisissez son adresse dans Réglages › Machines."
+          }
+        }
+      }
+    },
     "Supported" : {
       "localizations" : {
         "fr" : {
@@ -3786,6 +4816,46 @@
         }
       }
     },
+    "The PC's certificate changed during pairing. Try again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le certificat du PC a changé pendant le jumelage. Réessayez."
+          }
+        }
+      }
+    },
+    "The PC's certificate changed. For safety, Sunlight must be paired again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le certificat du PC a changé. Par sécurité, Sunlight doit être jumelé à nouveau."
+          }
+        }
+      }
+    },
+    "The PC's stores don't let Sunlight choose the folder yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les boutiques du PC ne laissent pas encore Sunlight choisir le dossier"
+          }
+        }
+      }
+    },
+    "The PIN wasn't approved in time, or it was rejected on the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le code n'a pas été approuvé à temps, ou il a été refusé sur le PC."
+          }
+        }
+      }
+    },
     "The computers that run your games" : {
       "localizations" : {
         "fr" : {
@@ -3816,12 +4886,52 @@
         }
       }
     },
+    "The installation of %@ didn't start on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'installation de %1$@ n'a pas démarré sur %2$@"
+          }
+        }
+      }
+    },
+    "The installation of %@ was cancelled" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'installation de %@ a été annulée"
+          }
+        }
+      }
+    },
     "The launcher shows each game's cover, hero image, logo and release year from SteamGridDB. Games are searched by name, without platform suffixes such as “(Switch)”; change it with Customize… in a game's menu. Without a key, the launcher uses the host's box art." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le lanceur affiche la jaquette, l'image de fond, le logo et l'année de sortie de chaque jeu depuis SteamGridDB. Les jeux sont recherchés par nom, sans les suffixes de plateforme comme « (Switch) » ; modifiez la correspondance avec Personnaliser… dans le menu d'un jeu. Sans clé, le lanceur utilise les jaquettes de l'hôte."
+          }
+        }
+      }
+    },
+    "The store on %@ is waiting for a confirmation to install %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La boutique sur %1$@ attend une confirmation pour installer %2$@."
+          }
+        }
+      }
+    },
+    "The store's default" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celui de la boutique"
           }
         }
       }
@@ -3856,12 +4966,52 @@
         }
       }
     },
+    "This Mac is paired with Sunlight. Games you can install on %@ now appear in the library." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac est jumelé avec Sunlight. Les jeux à installer sur %@ apparaissent maintenant dans la bibliothèque."
+          }
+        }
+      }
+    },
+    "This address isn't valid." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette adresse n'est pas valide."
+          }
+        }
+      }
+    },
+    "Too many devices are waiting to pair. Approve or reject them on the PC, then try again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop d'appareils attendent d'être jumelés. Approuvez-les ou refusez-les sur le PC, puis réessayez."
+          }
+        }
+      }
+    },
     "Try Again" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réessayer"
+          }
+        }
+      }
+    },
+    "Type an address such as 192.168.1.10 or pc.local:47900" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez une adresse comme 192.168.1.10 ou pc.local:47900"
           }
         }
       }
@@ -3886,12 +5036,62 @@
         }
       }
     },
+    "Uninstall" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désinstaller"
+          }
+        }
+      }
+    },
+    "Uninstall %@ from %@?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désinstaller %1$@ de %2$@ ?"
+          }
+        }
+      }
+    },
+    "Uninstall from %@…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désinstaller de %@…"
+          }
+        }
+      }
+    },
     "Uninstall from %@… (Coming Soon)" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Désinstaller de %@… (bientôt)"
+          }
+        }
+      }
+    },
+    "Uninstalling" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désinstallation"
+          }
+        }
+      }
+    },
+    "Uninstalling %@ from %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désinstallation de %1$@ de %2$@"
           }
         }
       }
@@ -3926,6 +5126,26 @@
         }
       }
     },
+    "Update" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre à jour"
+          }
+        }
+      }
+    },
+    "Update Required" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise à jour requise"
+          }
+        }
+      }
+    },
     "Update games automatically" : {
       "localizations" : {
         "fr" : {
@@ -3936,12 +5156,42 @@
         }
       }
     },
+    "Update on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre à jour sur %@"
+          }
+        }
+      }
+    },
     "Updates" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mises à jour"
+          }
+        }
+      }
+    },
+    "Updating %@ on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise à jour de %1$@ sur %2$@"
+          }
+        }
+      }
+    },
+    "Use Automatic" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique"
           }
         }
       }
@@ -4042,6 +5292,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volume"
+          }
+        }
+      }
+    },
+    "Waiting for approval · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente d'approbation · %@"
+          }
+        }
+      }
+    },
+    "Waiting for the Store" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de la boutique"
           }
         }
       }
@@ -4182,6 +5452,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fenêtre"
+          }
+        }
+      }
+    },
+    "With Sunlight on the PC, the game's description, screenshots, genres and developer appear here." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec Sunlight sur le PC, la description du jeu, ses captures d'écran, ses genres et son développeur s'affichent ici."
           }
         }
       }
