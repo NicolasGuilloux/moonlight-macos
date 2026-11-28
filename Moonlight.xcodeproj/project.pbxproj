@@ -149,6 +149,7 @@
 				macOS/Sunlight/SunlightModels.swift,
 				macOS/Sunlight/SunlightPairing.swift,
 				macOS/Sunlight/SunlightStore.swift,
+				macOS/InfoPlist.xcstrings,
 				macOS/Localizable.xcstrings,
 				Network/AppAssetManager.m,
 				Network/AppAssetResponse.m,
