@@ -387,6 +387,8 @@ struct SunlightInfo: Decodable, Equatable {
     var sunshineId: String?
     /// Whether the token sent is valid.
     var paired: Bool?
+    /// "sunshine" when Sunlight serves Sunshine's certificate, else "sunlight".
+    var tlsSource: String?
 
     func has(_ feature: String) -> Bool {
         features?.contains(feature) ?? false

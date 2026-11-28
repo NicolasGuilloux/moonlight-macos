@@ -3,7 +3,8 @@
 //  Moonlight for macOS
 //
 //  What the Mac remembers about the Sunlight companion of each host: the server id, its last address,
-//  the pinned certificate fingerprint (in the user defaults), and the token (in the Keychain).
+//  the pinned certificate fingerprint and how the Mac authenticates (in the user defaults), and the token
+//  of a PIN pairing (in the Keychain).
 //
 
 import Foundation
@@ -18,9 +19,28 @@ struct SunlightRecord: Codable, Equatable {
     var fingerprint: String?
     /// The address was typed in Settings, rather than found with Bonjour.
     var isManual = false
+    /// How the Mac authenticates; nil for records saved before Sunshine's pairing, all paired by PIN.
+    var auth: SunlightAuthMode?
+    /// Whether a token from a PIN pairing is in the Keychain; nil for records saved before Sunshine's pairing.
+    var hasToken: Bool?
+    /// The user chose Forget for the Sunshine pairing: the Mac doesn't use it until asked to again.
+    var ignoresSunshinePairing: Bool?
 
     var isPaired: Bool {
         serverID != nil && fingerprint != nil
+    }
+
+    var authMode: SunlightAuthMode {
+        auth ?? .token
+    }
+
+    var tokenSaved: Bool {
+        hasToken ?? (authMode == .token)
+    }
+
+    /// Whether anything is worth keeping for a companion that isn't paired.
+    fileprivate var isWorthKeeping: Bool {
+        isPaired || isManual || ignoresSunshinePairing == true
     }
 }
 
@@ -121,7 +141,7 @@ final class SunlightStore: @unchecked Sendable {
 
     /// The token of a paired companion, read off the calling thread.
     func loadToken(forHost hostID: String) async -> String? {
-        guard let record = record(forHost: hostID), record.isPaired, let serverID = record.serverID else {
+        guard let record = record(forHost: hostID), record.isPaired, record.tokenSaved, let serverID = record.serverID else {
             return nil
         }
         return await withCheckedContinuation { continuation in
@@ -151,23 +171,62 @@ final class SunlightStore: @unchecked Sendable {
         }
     }
 
-    /// Saves a successful pairing. The token is written in the background.
+    /// Saves a successful PIN pairing. The token is written in the background.
     func savePairing(hostID: String, serverID: String, name: String?, endpoint: SunlightEndpoint, fingerprint: String, token: String, isManual: Bool) {
         writeToken(token, for: serverID)
-        save(SunlightRecord(serverID: serverID, name: name, endpoint: endpoint, fingerprint: fingerprint.lowercased(), isManual: isManual), forHost: hostID)
+        var record = SunlightRecord(serverID: serverID, name: name, endpoint: endpoint, fingerprint: fingerprint.lowercased(), isManual: isManual)
+        record.auth = .token
+        record.hasToken = true
+        record.ignoresSunshinePairing = self.record(forHost: hostID)?.ignoresSunshinePairing
+        save(record, forHost: hostID)
+    }
+
+    /// Saves a companion reached through Sunshine's pairing: pinned to Sunshine's certificate, with no token.
+    /// A token from an earlier PIN pairing with the same server stays, as the fallback.
+    func saveSunshinePairing(hostID: String, serverID: String, name: String?, endpoint: SunlightEndpoint, fingerprint: String) {
+        let previous = record(forHost: hostID)
+        let isManual = previous?.isManual == true
+        var record = SunlightRecord(serverID: serverID, name: name, endpoint: isManual ? previous?.endpoint ?? endpoint : endpoint,
+                                    fingerprint: SunlightSunshinePairing.normalize(fingerprint) ?? fingerprint.lowercased(), isManual: isManual)
+        record.auth = .sunshine
+        let keepsToken = previous?.isPaired == true && previous?.serverID == serverID && previous?.tokenSaved == true
+        if previous?.isPaired == true, !keepsToken, let oldServer = previous?.serverID, previous?.tokenSaved == true {
+            writeToken(nil, for: oldServer)
+        }
+        record.hasToken = keepsToken
+        save(record, forHost: hostID)
     }
 
     /// Forgets the token (in the background) and the pinned certificate; keeps an address typed by hand.
-    func forgetPairing(hostID: String) {
-        guard let record = record(forHost: hostID) else { return }
-        if let serverID = record.serverID {
+    /// `ignoringSunshine`: the Mac stops using Sunshine's pairing with this companion until asked again.
+    func forgetPairing(hostID: String, ignoringSunshine: Bool = false) {
+        guard let previous = record(forHost: hostID) else {
+            if ignoringSunshine {
+                var record = SunlightRecord()
+                record.ignoresSunshinePairing = true
+                save(record, forHost: hostID)
+            }
+            return
+        }
+        if let serverID = previous.serverID, previous.tokenSaved {
             writeToken(nil, for: serverID)
         }
-        if record.isManual, let endpoint = record.endpoint {
-            save(SunlightRecord(endpoint: endpoint, isManual: true), forHost: hostID)
-        } else {
-            save(nil, forHost: hostID)
+        var record = SunlightRecord()
+        if previous.isManual, let endpoint = previous.endpoint {
+            record.endpoint = endpoint
+            record.isManual = true
         }
+        if ignoringSunshine || previous.ignoresSunshinePairing == true {
+            record.ignoresSunshinePairing = true
+        }
+        save(record.isWorthKeeping ? record : nil, forHost: hostID)
+    }
+
+    /// Uses Sunshine's pairing again after a Forget.
+    func useSunshinePairing(forHost hostID: String) {
+        guard var record = record(forHost: hostID), record.ignoresSunshinePairing == true else { return }
+        record.ignoresSunshinePairing = nil
+        save(record.isWorthKeeping ? record : nil, forHost: hostID)
     }
 
     /// Remembers the address of a paired companion found at a new place.
@@ -182,6 +241,6 @@ final class SunlightStore: @unchecked Sendable {
         var record = self.record(forHost: hostID) ?? SunlightRecord()
         record.endpoint = endpoint ?? (record.isPaired ? record.endpoint : nil)
         record.isManual = endpoint != nil
-        save(record.isPaired || record.isManual ? record : nil, forHost: hostID)
+        save(record.isWorthKeeping ? record : nil, forHost: hostID)
     }
 }

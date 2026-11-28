@@ -4,7 +4,8 @@
 //
 //  HTTPS client of the Sunlight API. The server's certificate is self-signed: it's pinned by the
 //  SHA-256 fingerprint of its DER, learned from Bonjour or the first contact and saved at pairing.
-//  Every call but /v1/info and the pairing ones sends the bearer token. Foundation only.
+//  Every call but /v1/info and the pairing ones sends the bearer token, or, through Sunshine's pairing,
+//  the connection answers with Moonlight's client certificate. Foundation only.
 //
 
 import CryptoKit
@@ -121,13 +122,16 @@ enum SunlightError: Error, Equatable, LocalizedError {
 
 /// Accepts the server's certificate when its fingerprint is the pinned one. Without a pin (first contact
 /// before pairing), any certificate is accepted and its fingerprint recorded, so it can be pinned.
+/// With a client identity (Sunshine's pairing), answers the server's request for a client certificate.
 final class SunlightTrust: NSObject, URLSessionDataDelegate {
     let pinnedFingerprint: String?
+    let clientIdentity: SunlightClientIdentity?
     private let lock = NSLock()
     private var seen: String?
 
-    init(pinnedFingerprint: String?) {
+    init(pinnedFingerprint: String?, clientIdentity: SunlightClientIdentity? = nil) {
         self.pinnedFingerprint = pinnedFingerprint?.lowercased()
+        self.clientIdentity = clientIdentity
     }
 
     /// The fingerprint of the certificate the server last presented.
@@ -152,8 +156,17 @@ final class SunlightTrust: NSObject, URLSessionDataDelegate {
         handle(challenge, completionHandler: completionHandler)
     }
 
-    private func handle(_ challenge: URLAuthenticationChallenge,
-                        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+    func handle(_ challenge: URLAuthenticationChallenge,
+                completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodClientCertificate {
+            // Without an identity, the request goes on without a certificate, to the bearer token.
+            if let clientIdentity {
+                completionHandler(.useCredential, clientIdentity.credential)
+            } else {
+                completionHandler(.performDefaultHandling, nil)
+            }
+            return
+        }
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = challenge.protectionSpace.serverTrust else {
             completionHandler(.performDefaultHandling, nil)
@@ -187,21 +200,30 @@ final class SunlightClient {
     private let session: URLSession
     private let eventSession: URLSession
 
-    init(endpoint: SunlightEndpoint, fingerprint: String?, token: String?) throws {
+    /// `identity`: Moonlight's client certificate, for a server reached through Sunshine's pairing; then
+    /// `token` is nil. `protocolClasses`: a fake server, for tests.
+    init(endpoint: SunlightEndpoint, fingerprint: String?, token: String?, identity: SunlightClientIdentity? = nil,
+         protocolClasses: [AnyClass]? = nil) throws {
         guard let baseURL = endpoint.baseURL else {
             throw SunlightError.invalidAddress
         }
         self.endpoint = endpoint
         self.baseURL = baseURL
         self.token = token
-        trust = SunlightTrust(pinnedFingerprint: fingerprint)
+        trust = SunlightTrust(pinnedFingerprint: fingerprint, clientIdentity: identity)
 
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        if let protocolClasses {
+            configuration.protocolClasses = protocolClasses
+        }
         session = URLSession(configuration: configuration, delegate: trust, delegateQueue: nil)
 
         let streaming = URLSessionConfiguration.ephemeral
+        if let protocolClasses {
+            streaming.protocolClasses = protocolClasses
+        }
         // The server sends a comment every 15 s; a minute of silence means the connection is gone.
         streaming.timeoutIntervalForRequest = 60
         streaming.timeoutIntervalForResource = .greatestFiniteMagnitude
@@ -217,6 +239,16 @@ final class SunlightClient {
 
     func info() async throws -> SunlightInfo {
         try await send("GET", "/v1/info")
+    }
+
+    /// The device the server takes this Mac for, and how it authenticated it (feature `sunshine_pairing`).
+    func me() async throws -> SunlightMe {
+        try await send("GET", "/v1/me")
+    }
+
+    /// Whether this client answers with Moonlight's client certificate instead of a token.
+    var usesClientIdentity: Bool {
+        trust.clientIdentity != nil
     }
 
     func startPairing(name: String, pin: String) async throws -> SunlightPairStart {
