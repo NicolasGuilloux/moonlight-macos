@@ -1,0 +1,542 @@
+//
+//  SunlightModels.swift
+//  Moonlight for macOS
+//
+//  The JSON of the Sunlight API (https://<pc>:47900/v1), the companion that runs next to Sunshine on the
+//  gaming PC. Every field the launcher can live without is optional, and unknown fields are ignored, so
+//  newer servers keep working. Foundation only: the unit tests compile this file on its own.
+//
+
+import Foundation
+
+// MARK: - Decoding
+
+enum SunlightJSON {
+    static func decoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return decoder
+    }
+
+    static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        return encoder
+    }
+}
+
+/// A date sent as RFC 3339 text, with or without fractional seconds (Go sends nanoseconds).
+/// Text that isn't a date decodes to nil instead of failing the whole response.
+struct SunlightDate: Decodable, Hashable {
+    let date: Date?
+
+    init(_ date: Date?) {
+        self.date = date
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        date = (try? container.decode(String.self)).flatMap(Self.parse)
+    }
+
+    private static let formatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    static func parse(_ text: String) -> Date? {
+        // ISO8601DateFormatter only reads up to milliseconds: parse the fraction separately.
+        guard let dot = text.firstIndex(of: ".") else {
+            return formatter.date(from: text)
+        }
+        let digits = text[text.index(after: dot)...].prefix { $0.isNumber }
+        let rest = text[text.index(after: dot)...].dropFirst(digits.count)
+        guard let whole = formatter.date(from: String(text[..<dot]) + rest) else {
+            return nil
+        }
+        let fraction = Double("0." + digits) ?? 0
+        return whole.addingTimeInterval(fraction)
+    }
+}
+
+// MARK: - Games
+
+/// Identifies a game across providers: "steam" + "570".
+struct SunlightGameKey: Hashable, Codable, CustomStringConvertible {
+    let provider: String
+    let id: String
+
+    init(provider: String, id: String) {
+        self.provider = provider
+        self.id = id
+    }
+
+    var description: String {
+        "\(provider)/\(id)"
+    }
+}
+
+/// `{provider, id, name}` in events.
+struct SunlightGameRef: Decodable, Hashable {
+    let provider: String
+    let id: String
+    var name: String?
+
+    var key: SunlightGameKey {
+        SunlightGameKey(provider: provider, id: id)
+    }
+}
+
+enum SunlightInstallState: String {
+    case notInstalled = "not_installed"
+    case installRequested = "install_requested"
+    case queued
+    case downloading
+    case paused
+    case updateRequired = "update_required"
+    case uninstalling
+    case installed
+    /// A state added by a newer server.
+    case unknown
+
+    init(serverValue: String?) {
+        self = serverValue.flatMap(SunlightInstallState.init(rawValue:)) ?? .unknown
+    }
+
+    /// A download or an uninstall in progress, or waiting for the store client.
+    var isBusy: Bool {
+        switch self {
+        case .installRequested, .queued, .downloading, .paused, .uninstalling: return true
+        default: return false
+        }
+    }
+}
+
+struct SunlightArtwork: Decodable, Hashable {
+    var portrait: String?
+    var hero: String?
+    var logo: String?
+    var header: String?
+    var icon: String?
+
+    var isEmpty: Bool {
+        [portrait, hero, logo, header, icon].allSatisfy { ($0 ?? "").isEmpty }
+    }
+}
+
+struct SunlightProgress: Decodable, Hashable {
+    var bytesDownloaded: Int64?
+    var bytesTotal: Int64?
+    var percent: Double?
+    /// Bytes per second, smoothed by the server.
+    var speedBps: Double?
+    /// 0 or missing when unknown.
+    var etaSeconds: Int64?
+
+    /// 0...1, from the percentage or the byte counts.
+    var fraction: Double? {
+        if let percent {
+            return min(max(percent / 100, 0), 1)
+        }
+        if let done = bytesDownloaded, let total = bytesTotal, total > 0 {
+            return min(max(Double(done) / Double(total), 0), 1)
+        }
+        return nil
+    }
+}
+
+struct SunlightScore: Decodable, Hashable {
+    var score: Int?
+    var url: String?
+}
+
+struct SunlightMedia: Decodable, Hashable {
+    var thumbnail: String?
+    var full: String?
+}
+
+struct SunlightMovie: Decodable, Hashable {
+    var name: String?
+    var thumbnail: String?
+    var mp4: String?
+    var webm: String?
+    var hls: String?
+    var youtube: String?
+}
+
+/// `details` of `GET /v1/games/{provider}/{id}`: the game page's metadata.
+struct SunlightDetails: Decodable, Hashable {
+    var shortDescription: String?
+    var description: String?
+    var developers: [String]?
+    var publishers: [String]?
+    var genres: [String]?
+    var features: [String]?
+    /// As displayed by the source, such as "17 Sep, 2020".
+    var releaseDate: String?
+    /// "2020-09-17", or "2020-09" / "2020" when partial (newer servers).
+    var releaseDateIso: String?
+    var releaseYear: Int?
+    var website: String?
+    var controllerSupport: String?
+    var platforms: [String]?
+    var metacritic: SunlightScore?
+    /// 0-100, from IGDB.
+    var rating: Int?
+    var screenshots: [SunlightMedia]?
+    var movies: [SunlightMovie]?
+    var source: String?
+    var url: String?
+    var language: String?
+
+    /// The release year from the machine-readable fields, or the last four-digit number of the display date.
+    var year: Int? {
+        if let releaseYear, releaseYear > 0 {
+            return releaseYear
+        }
+        if let iso = releaseDateIso, let year = Int(iso.prefix(4)) {
+            return year
+        }
+        guard let text = releaseDate else {
+            return nil
+        }
+        let years = text.split { !$0.isNumber }.compactMap { Int($0) }.filter { (1950...2200).contains($0) }
+        return years.last
+    }
+}
+
+/// A game in `GET /v1/games`.
+struct SunlightGame: Decodable, Hashable {
+    let provider: String
+    let id: String
+    var name: String
+    var installed: Bool?
+    var owned: Bool?
+    var state: String?
+    var running: Bool?
+    var sizeOnDisk: Int64?
+    var installDir: String?
+    var library: String?
+    var lastPlayed: SunlightDate?
+    var playtimeMinutes: Int64?
+    var artwork: SunlightArtwork?
+    var progress: SunlightProgress?
+    var steamAppid: Int64?
+    var platform: String?
+    var categories: [String]?
+    var tags: [String]?
+    var details: SunlightDetails?
+
+    var key: SunlightGameKey {
+        SunlightGameKey(provider: provider, id: id)
+    }
+
+    var installState: SunlightInstallState {
+        let state = SunlightInstallState(serverValue: state)
+        if state == .unknown {
+            return isInstalled ? .installed : .notInstalled
+        }
+        return state
+    }
+
+    var isInstalled: Bool {
+        installed ?? (state == SunlightInstallState.installed.rawValue)
+    }
+}
+
+struct SunlightGameList: Decodable {
+    var games: [SunlightGame]
+}
+
+struct SunlightFacet: Decodable, Hashable {
+    var name: String
+    var count: Int?
+}
+
+struct SunlightFacets: Decodable {
+    var categories: [SunlightFacet]?
+    var tags: [SunlightFacet]?
+}
+
+// MARK: - Downloads and sessions
+
+/// A download, an install request or an uninstall, in `GET /v1/downloads` and events.
+struct SunlightDownload: Decodable, Hashable {
+    let provider: String
+    let id: String
+    var name: String?
+    var state: String?
+    var progress: SunlightProgress?
+    var requestedAt: SunlightDate?
+    var updatedAt: SunlightDate?
+    /// Set when the store client seems to wait for a confirmation on the PC.
+    var hint: String?
+
+    var key: SunlightGameKey {
+        SunlightGameKey(provider: provider, id: id)
+    }
+
+    var installState: SunlightInstallState {
+        SunlightInstallState(serverValue: state)
+    }
+}
+
+struct SunlightDownloadList: Decodable {
+    var downloads: [SunlightDownload]?
+}
+
+/// A game started by `sunlight launch`.
+struct SunlightSession: Decodable, Hashable {
+    let id: String
+    let provider: String
+    let gameId: String
+    var name: String?
+    var state: String?
+    var startedAt: SunlightDate?
+    var endedAt: SunlightDate?
+    var endReason: String?
+    var error: String?
+
+    var key: SunlightGameKey {
+        SunlightGameKey(provider: provider, id: gameId)
+    }
+
+    /// Starting, running, stopping or orphaned, and not ended.
+    var isActive: Bool {
+        endedAt?.date == nil && state != "stopped" && state != "ended"
+    }
+}
+
+/// A game queued for the generic Sunshine app.
+struct SunlightPendingLaunch: Decodable, Hashable {
+    let provider: String
+    let gameId: String
+    var name: String?
+    var expiresAt: SunlightDate?
+
+    var key: SunlightGameKey {
+        SunlightGameKey(provider: provider, id: gameId)
+    }
+}
+
+struct SunlightSessionList: Decodable {
+    var sessions: [SunlightSession]?
+    var pending: SunlightPendingLaunch?
+}
+
+/// `POST /v1/games/{provider}/{id}/launch`.
+struct SunlightLaunchResponse: Decodable {
+    var pending: SunlightPendingLaunch?
+    /// The Sunshine app to stream, "Sunlight" by default.
+    var sunshineApp: String?
+}
+
+// MARK: - Server
+
+/// `GET /v1/info`, without authentication.
+struct SunlightInfo: Decodable, Equatable {
+    var name: String?
+    var id: String
+    var version: String?
+    var apiVersion: Int?
+    var providers: [String]?
+    /// Lowercase hex SHA-256 of the certificate.
+    var fingerprint: String?
+    /// Sunshine's unique id, to match the companion with a paired host.
+    var sunshineId: String?
+    /// Whether the token sent is valid.
+    var paired: Bool?
+}
+
+struct SunlightProvider: Decodable, Hashable {
+    var id: String
+    var name: String?
+    /// launch, stop, install, metadata, artwork, edit, cancel, pause, update, install_library...
+    var capabilities: [String: Bool]?
+
+    func can(_ capability: String) -> Bool {
+        // The snake case key strategy also converts dictionary keys: "install_library" arrives as "installLibrary".
+        let wanted = Self.normalized(capability)
+        return capabilities?.contains { Self.normalized($0.key) == wanted && $0.value } ?? false
+    }
+
+    private static func normalized(_ key: String) -> String {
+        key.replacingOccurrences(of: "_", with: "").lowercased()
+    }
+}
+
+struct SunlightProviderList: Decodable {
+    var providers: [SunlightProvider]?
+}
+
+/// A game library folder on the PC, with its disk space.
+struct SunlightLibrary: Decodable, Hashable {
+    var provider: String?
+    var path: String
+    var label: String?
+    var totalBytes: Int64?
+    var freeBytes: Int64?
+    var games: Int?
+    var error: String?
+}
+
+/// `GET /v1/system`.
+struct SunlightSystem: Decodable {
+    var name: String?
+    var version: String?
+    var platform: String?
+    var libraries: [SunlightLibrary]?
+}
+
+// MARK: - Pairing
+
+struct SunlightPairRequest: Encodable {
+    let name: String
+    let pin: String
+}
+
+/// `POST /v1/pair` (202).
+struct SunlightPairStart: Decodable, Equatable {
+    var pairId: String
+    var expiresAt: SunlightDate?
+    var fingerprint: String?
+}
+
+/// `GET /v1/pair/{id}`: pending, or approved with the token, returned once.
+struct SunlightPairStatus: Decodable, Equatable {
+    var status: String
+    var token: String?
+    var clientId: String?
+    var serverId: String?
+    var fingerprint: String?
+}
+
+/// `{"error": {"code", "message"}}`.
+struct SunlightErrorBody: Decodable {
+    struct Detail: Decodable {
+        var code: String?
+        var message: String?
+    }
+
+    var error: Detail?
+}
+
+// MARK: - Events
+
+/// An event of `GET /v1/events`: `{"id", "type", "time", "data"}`.
+struct SunlightEvent {
+    let type: String
+    let id: UInt64?
+    /// The whole JSON object, for decoding `data` as the type requires.
+    let json: Data
+
+    private struct Envelope: Decodable {
+        var id: UInt64?
+        var type: String?
+    }
+
+    private struct Payload<T: Decodable>: Decodable {
+        var data: T
+    }
+
+    /// Reads the JSON of an SSE message. The `event:` field wins over the JSON `type`.
+    init?(message: SSEMessage) {
+        let json = Data(message.data.utf8)
+        guard let envelope = try? SunlightJSON.decoder().decode(Envelope.self, from: json) else {
+            return nil
+        }
+        let type = message.event != "message" ? message.event : (envelope.type ?? message.event)
+        self.init(type: type, id: envelope.id, json: json)
+    }
+
+    init(type: String, id: UInt64?, json: Data) {
+        self.type = type
+        self.id = id
+        self.json = json
+    }
+
+    func data<T: Decodable>(_ type: T.Type) -> T? {
+        try? SunlightJSON.decoder().decode(Payload<T>.self, from: json).data
+    }
+
+    enum Kind {
+        case snapshot(downloads: [SunlightDownload], sessions: [SunlightSession])
+        /// install.requested, download.progress and install.attention (with `attention`).
+        case download(SunlightDownload, attention: Bool)
+        case downloadState(SunlightGameRef, from: String?, to: String?)
+        case installFinished(SunlightGameRef)
+        case installExpired(SunlightGameRef)
+        case installCancelled(SunlightGameRef)
+        case uninstallRequested(SunlightGameRef)
+        case uninstallFinished(SunlightGameRef)
+        case libraryChanged(SunlightGameRef?)
+        case artworkUpdated(SunlightGameRef, SunlightArtwork?)
+        case metadataUpdated(SunlightGameRef)
+        case launchRequested(SunlightPendingLaunch)
+        case sessionChanged(String, SunlightSession)
+        case pairingRequested
+        /// An event this version doesn't know, with its game when it has one.
+        case other(SunlightGameRef?)
+    }
+
+    private struct StateChange: Decodable {
+        let provider: String
+        let id: String
+        var name: String?
+        var from: String?
+        var to: String?
+    }
+
+    private struct ArtworkChange: Decodable {
+        let provider: String
+        let id: String
+        var name: String?
+        var artwork: SunlightArtwork?
+    }
+
+    private struct Snapshot: Decodable {
+        var downloads: [SunlightDownload]?
+        var sessions: [SunlightSession]?
+    }
+
+    var kind: Kind {
+        switch type {
+        case "snapshot":
+            let snapshot = data(Snapshot.self)
+            return .snapshot(downloads: snapshot?.downloads ?? [], sessions: snapshot?.sessions ?? [])
+        case "install.requested", "download.progress", "install.attention":
+            guard let download = data(SunlightDownload.self) else { return .other(nil) }
+            return .download(download, attention: type == "install.attention")
+        case "download.state":
+            guard let change = data(StateChange.self) else { return .other(nil) }
+            return .downloadState(SunlightGameRef(provider: change.provider, id: change.id, name: change.name), from: change.from, to: change.to)
+        case "install.finished":
+            return data(SunlightGameRef.self).map(Kind.installFinished) ?? .other(nil)
+        case "install.expired":
+            return data(SunlightGameRef.self).map(Kind.installExpired) ?? .other(nil)
+        case "install.cancelled":
+            return data(SunlightGameRef.self).map(Kind.installCancelled) ?? .other(nil)
+        case "uninstall.requested":
+            return data(SunlightGameRef.self).map(Kind.uninstallRequested) ?? .other(nil)
+        case "uninstall.finished":
+            return data(SunlightGameRef.self).map(Kind.uninstallFinished) ?? .other(nil)
+        case "library.changed":
+            return .libraryChanged(data(SunlightGameRef.self))
+        case "artwork.updated":
+            guard let change = data(ArtworkChange.self) else { return .other(nil) }
+            return .artworkUpdated(SunlightGameRef(provider: change.provider, id: change.id, name: change.name), change.artwork)
+        case "metadata.updated":
+            return data(SunlightGameRef.self).map(Kind.metadataUpdated) ?? .other(nil)
+        case "game.launch_requested":
+            return data(SunlightPendingLaunch.self).map(Kind.launchRequested) ?? .other(nil)
+        case "game.starting", "game.started", "game.stopping", "game.stopped":
+            guard let session = data(SunlightSession.self) else { return .other(nil) }
+            return .sessionChanged(type, session)
+        case "pairing.requested":
+            return .pairingRequested
+        default:
+            return .other(data(SunlightGameRef.self))
+        }
+    }
+}
