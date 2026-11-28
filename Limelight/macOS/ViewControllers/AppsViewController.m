@@ -47,6 +47,7 @@
 @property (nonatomic) CGFloat itemScale;
 
 @property (nonatomic) id windowDidBecomeKeyObserver;
+@property (nonatomic, strong) NSWindowController *streamWindowController;
 
 @property (nonatomic, strong) TemporaryApp *currentlyHoveredApp;
 
@@ -130,10 +131,31 @@ const CGFloat scaleBase = 1.125;
     }];
 }
 
-- (void)prepareForSegue:(NSStoryboardSegue *)segue sender:(id)sender {
-    StreamViewController *streamVC = segue.destinationController;
+- (void)showStreamWindow {
+    StreamViewController *streamVC = [self.storyboard instantiateControllerWithIdentifier:@"streamVC"];
     streamVC.app = self.runningApp;
     streamVC.delegate = self;
+
+    // MoonlightStreamWindow can cover the notch area in full screen, which native full screen can't.
+    MoonlightStreamWindow *window = [MoonlightStreamWindow windowWithContentViewController:streamVC];
+    window.releasedWhenClosed = NO;
+    NSWindowController *windowController = [[NSWindowController alloc] initWithWindow:window];
+    self.streamWindowController = windowController;
+
+    // Release the stream controllers once the window closes, so they tear down HID input as before.
+    // StreamViewController stops the stream 0.25 s after the window closes, so keep it alive past that.
+    __weak typeof(self) weakSelf = self;
+    __block id closeObserver = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:window queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        [[NSNotificationCenter defaultCenter] removeObserver:closeObserver];
+        closeObserver = nil;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (weakSelf.streamWindowController == windowController) {
+                weakSelf.streamWindowController = nil;
+            }
+        });
+    }];
+
+    [windowController showWindow:nil];
 }
 
 
@@ -328,13 +350,13 @@ const CGFloat scaleBase = 1.125;
             [self quitApp:self.runningApp completion:^(BOOL success) {
                 if (success) {
                     self.runningApp = app;
-                    [self performSegueWithIdentifier:@"streamSegue" sender:nil];
+                    [self showStreamWindow];
                 }
             }];
         }
     } else {
         self.runningApp = app;
-        [self performSegueWithIdentifier:@"streamSegue" sender:nil];
+        [self showStreamWindow];
     }
 }
 

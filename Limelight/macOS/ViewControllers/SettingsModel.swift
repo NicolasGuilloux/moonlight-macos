@@ -40,6 +40,12 @@ class SettingsModel: ObservableObject {
     var resolutionChangedCallback: (() -> Void)?
     var fpsChangedCallback: (() -> Void)?
 
+    @Published var displayProfile: String {
+        didSet {
+            saveSettings()
+        }
+    }
+
     @Published var selectedResolution: CGSize {
         didSet {
             saveSettings()
@@ -195,6 +201,7 @@ class SettingsModel: ObservableObject {
     static var controllerDrivers: [String] = ["HID", "MFi"]
     static var mouseDrivers: [String] = ["HID", "MFi"]
 
+    static let defaultDisplayProfile = DisplayProfileID.manual
     static let defaultResolution = CGSizeMake(1920, 1080)
     static let defaultCustomResWidth: CGFloat? = nil
     static let defaultCustomResHeight: CGFloat? = nil
@@ -244,6 +251,7 @@ class SettingsModel: ObservableObject {
             }
         }
         
+        displayProfile = Self.defaultDisplayProfile
         selectedResolution = Self.defaultResolution
         customResWidth = Self.defaultCustomResWidth
         customResHeight = Self.defaultCustomResHeight
@@ -276,6 +284,7 @@ class SettingsModel: ObservableObject {
     }
     
     func loadDefaultSettings() {
+        displayProfile = Self.defaultDisplayProfile
         selectedResolution = Self.defaultResolution
         customResWidth = Self.defaultCustomResWidth
         customResHeight = Self.defaultCustomResHeight
@@ -315,6 +324,7 @@ class SettingsModel: ObservableObject {
     func loadSettings() {
         if let selectedHost {
             if let settings = Settings.getSettings(for: selectedHost.id) {
+                displayProfile = settings.displayProfile ?? Self.defaultDisplayProfile
                 selectedResolution = settings.resolution
 
                 let customResolution = loadNillableDimensionSetting(inputDimensions: settings.customResolution)
@@ -446,7 +456,8 @@ class SettingsModel: ObservableObject {
             mouseDriver: mouseDriver,
             emulateGuide: emulateGuide,
             appArtworkDimensions: appArtworkDimensions,
-            dimNonHoveredArtwork: dimNonHoveredArtwork
+            dimNonHoveredArtwork: dimNonHoveredArtwork,
+            displayProfile: displayProfile
         )
         
         if let data = try? PropertyListEncoder().encode(settings) {

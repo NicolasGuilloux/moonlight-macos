@@ -42,6 +42,8 @@
 @property (nonatomic, strong) id windowDidBecomeKeyNotification;
 @property (nonatomic, strong) id windowWillCloseNotification;
 @property (nonatomic) int cursorHiddenCounter;
+@property (nonatomic) BOOL coversNotch;
+@property (nonatomic, readonly) MoonlightStreamWindow *streamWindow;
 
 @property (nonatomic) IOPMAssertionID powerAssertionID;
 
@@ -88,7 +90,8 @@
     
     self.windowDidResignKeyNotification = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidResignKeyNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         if ([weakSelf isOurWindowTheWindowInNotiifcation:note]) {
-            if (![weakSelf isWindowInCurrentSpace] || ![weakSelf isWindowFullscreen]) {
+            // A window covering the screen stays in the current space when another app becomes active.
+            if (![weakSelf isWindowInCurrentSpace] || ![weakSelf isWindowFullscreen] || weakSelf.streamWindow.isCoveringScreen) {
                 [weakSelf uncaptureMouse];
             }
         }
@@ -135,6 +138,15 @@
     [self.view.window moonlight_centerWindowOnFirstRunWithSize:CGSizeMake(1008, 595)];
     
     self.view.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameVibrantDark];
+
+    __weak typeof(self) weakSelf = self;
+    self.streamWindow.coversNotchInFullScreen = self.coversNotch;
+    self.streamWindow.coveringScreenDidChange = ^{
+        if ([weakSelf.view.window isKeyWindow]) {
+            [weakSelf uncaptureMouse];
+            [weakSelf captureMouse];
+        }
+    };
 }
 
 - (void)dealloc {
@@ -387,7 +399,11 @@
 }
 
 - (BOOL)isWindowFullscreen {
-    return [self.view.window styleMask] & NSWindowStyleMaskFullScreen;
+    return ([self.view.window styleMask] & NSWindowStyleMaskFullScreen) || self.streamWindow.isCoveringScreen;
+}
+
+- (MoonlightStreamWindow *)streamWindow {
+    return [self.view.window isKindOfClass:[MoonlightStreamWindow class]] ? (MoonlightStreamWindow *)self.view.window : nil;
 }
 
 - (BOOL)isOurWindowTheWindowInNotiifcation:(NSNotification *)note {
@@ -448,6 +464,10 @@
 #pragma mark - Streaming Operations
 
 - (void)prepareForStreaming {
+    // Resolve the display profile against the screen that is the main screen right now.
+    [SettingsClass loadMoonlightSettingsFor:self.app.host.uuid];
+    self.coversNotch = [SettingsClass coversNotchFor:self.app.host.uuid];
+
     StreamConfiguration *streamConfig = [[StreamConfiguration alloc] init];
     
     streamConfig.host = self.app.host.activeAddress;
@@ -519,7 +539,7 @@
         self.streamView.statusText = nil;
         
         if ([SettingsClass autoFullscreenFor:self.app.host.uuid]) {
-            if (!(self.view.window.styleMask & NSWindowStyleMaskFullScreen)) {
+            if (![self isWindowFullscreen]) {
                 [self.view.window toggleFullScreen:self];
             }
         } else {

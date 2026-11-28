@@ -31,6 +31,9 @@ struct Settings: Encodable, Decodable {
     let emulateGuide: Bool
     let appArtworkDimensions: CGSize?
     let dimNonHoveredArtwork: Bool
+
+    /// Display profile choice: a `DisplayProfileID` constant or a saved profile's ID. nil means Manual.
+    let displayProfile: String?
     
     static func getSettings(for key: String) -> Self? {
         if let data = UserDefaults.standard.data(forKey: SettingsClass.profileKey(for: key) ) {
@@ -73,7 +76,8 @@ class SettingsClass: NSObject {
                     "mouseDriver": settings.mouseDriver,
                     "emulateGuide": settings.emulateGuide,
                     "appArtworkDimensions": settings.appArtworkDimensions,
-                    "dimNonHoveredArtwork": settings.dimNonHoveredArtwork
+                    "dimNonHoveredArtwork": settings.dimNonHoveredArtwork,
+                    "displayProfile": settings.displayProfile
                 ]
                 
                 return objcSettings
@@ -87,12 +91,22 @@ class SettingsClass: NSObject {
         if let settings = Settings.getSettings(for: key) {
             let dataMan = DataManager()
             
-            let dataResolutionWidth = settings.resolution == .zero ? settings.customResolution!.width : settings.resolution.width
-            let dataResolutionHeight = settings.resolution == .zero ? settings.customResolution!.height : settings.resolution.height
-            let dataFps = settings.fps == .zero ? Int(settings.customFps!) : settings.fps
+            var dataResolutionWidth = settings.resolution == .zero ? settings.customResolution!.width : settings.resolution.width
+            var dataResolutionHeight = settings.resolution == .zero ? settings.customResolution!.height : settings.resolution.height
+            var dataFps = settings.fps == .zero ? Int(settings.customFps!) : settings.fps
+            var dataHdr = settings.hdr
+            var dataCodec = SettingsModel.getBool(from: settings.codec, in: SettingsModel.videoCodecs)
+
+            if let display = resolvedDisplaySettings(for: settings) {
+                dataResolutionWidth = CGFloat(display.width)
+                dataResolutionHeight = CGFloat(display.height)
+                dataFps = display.fps
+                dataHdr = display.hdr
+                // HDR streams need HEVC.
+                dataCodec = dataCodec || display.hdr
+            }
+
             let dataBitrate = settings.bitrate
-            let dataCodec = SettingsModel.getBool(from: settings.codec, in: SettingsModel.videoCodecs)
-            
             // TODO: Add this back when VideoDecoderRenderer gets merged, with frame pacing setting check
 //            let dataFramePacing = SettingsModel.getBool(from: settings.framePacing, in: SettingsModel.pacingOptions)
             
@@ -107,10 +121,25 @@ class SettingsClass: NSObject {
                 multiController: settings.multiController,
                 audioOnPC: settings.audioOnPC,
                 useHevc: dataCodec,
-                enableHdr: settings.hdr,
+                enableHdr: dataHdr,
                 btMouseSupport: false
             )
         }
+    }
+    
+    /// Values from the host's display profile for the current main screen; nil when its own settings apply.
+    static func resolvedDisplaySettings(for settings: Settings) -> ResolvedDisplaySettings? {
+        let store = DisplayProfileStore.shared
+        store.refreshScreens()
+        return store.resolve(settings.displayProfile, on: store.mainScreen)
+    }
+
+    /// Whether full screen should cover the notch area for this host's stream on the current main screen.
+    @objc static func coversNotch(for key: String) -> Bool {
+        guard let settings = Settings.getSettings(for: key) else {
+            return false
+        }
+        return resolvedDisplaySettings(for: settings)?.coversNotch ?? false
     }
     
     @objc static func getHostUUID(from address: String) -> String? {

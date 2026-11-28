@@ -212,55 +212,62 @@ struct StreamView: View {
     var body: some View {
         ScrollView {
             VStack {
-                FormSection(title: "Resolution and FPS") {
-                    FormCell(title: "Resolution", contentWidth: 100, content: {
-                        Picker("", selection: $settingsModel.selectedResolution) {
-                            ForEach(SettingsModel.resolutions, id: \.self) { resolution in
-                                if resolution == .zero {
-                                    Text("Custom")
-                                } else {
-                                    Text(verbatim: resolution.height == 2160 ? "4K" : "\(Int(resolution.height))p")
-                                }
-                            }
-                        }
-                    })
-                    
-                    if showCustomResolutionGroup {
-                        Divider()
-                        
-                        FormCell(title: "Custom Resolution", contentWidth: 0, content: {
-                            DimensionsInputView(widthBinding: $settingsModel.customResWidth, heightBinding: $settingsModel.customResHeight, placeholderDimensions: CGSize(width: 3440, height: 1440))
-                        })
-                    }
-                    
-                    Divider()
-                    
-                    FormCell(title: "FPS", contentWidth: 100, content: {
-                        Picker("", selection: $settingsModel.selectedFps) {
-                            ForEach(SettingsModel.fpss, id: \.self) { fps in
-                                if fps == .zero {
-                                    Text("Custom")
-                                } else {
-                                    Text("\(fps)")
-                                }
-                            }
-                        }
-                    })
-                    
-                    if showCustomFpsGroup {
-                        Divider()
-                        
-                        FormCell(title: "Custom FPS", contentWidth: 0, content: {
-                            TextField("40", value: $settingsModel.customFps, formatter: NumberOnlyFormatter())
-                                .multilineTextAlignment(.trailing)
-                                .textFieldStyle(.plain)
-                                .fixedSize()
-                        })
-                    }
-                }
-                
+                DisplayProfileSection()
+
                 Spacer()
                     .frame(height: 32)
+
+                if settingsModel.displayProfile == DisplayProfileID.manual {
+                    FormSection(title: "Resolution and FPS") {
+                        FormCell(title: "Resolution", contentWidth: 100, content: {
+                            Picker("", selection: $settingsModel.selectedResolution) {
+                                ForEach(SettingsModel.resolutions, id: \.self) { resolution in
+                                    if resolution == .zero {
+                                        Text("Custom")
+                                    } else {
+                                        Text(verbatim: resolution.height == 2160 ? "4K" : "\(Int(resolution.height))p")
+                                    }
+                                }
+                            }
+                        })
+                    
+                        if showCustomResolutionGroup {
+                            Divider()
+                        
+                            FormCell(title: "Custom Resolution", contentWidth: 0, content: {
+                                DimensionsInputView(widthBinding: $settingsModel.customResWidth, heightBinding: $settingsModel.customResHeight, placeholderDimensions: CGSize(width: 3440, height: 1440))
+                            })
+                        }
+                    
+                        Divider()
+                    
+                        FormCell(title: "FPS", contentWidth: 100, content: {
+                            Picker("", selection: $settingsModel.selectedFps) {
+                                ForEach(SettingsModel.fpss, id: \.self) { fps in
+                                    if fps == .zero {
+                                        Text("Custom")
+                                    } else {
+                                        Text("\(fps)")
+                                    }
+                                }
+                            }
+                        })
+                    
+                        if showCustomFpsGroup {
+                            Divider()
+                        
+                            FormCell(title: "Custom FPS", contentWidth: 0, content: {
+                                TextField("40", value: $settingsModel.customFps, formatter: NumberOnlyFormatter())
+                                    .multilineTextAlignment(.trailing)
+                                    .textFieldStyle(.plain)
+                                    .fixedSize()
+                            })
+                        }
+                    }
+                
+                    Spacer()
+                        .frame(height: 32)
+                }
                 
                 FormSection(title: "Bitrate") {
                     VStack(alignment: .leading) {
@@ -314,7 +321,14 @@ struct VideoAndAudioView: View {
                     
                     Divider()
                     
-                    ToggleCell(title: "HDR", boolBinding: $settingsModel.hdr)
+                    if settingsModel.displayProfile == DisplayProfileID.manual {
+                        ToggleCell(title: "HDR", boolBinding: $settingsModel.hdr)
+                    } else {
+                        FormCell(title: "HDR", contentWidth: 0, content: {
+                            Text("Set by display profile")
+                                .foregroundColor(.secondary)
+                        })
+                    }
                     
                     Divider()
                     
