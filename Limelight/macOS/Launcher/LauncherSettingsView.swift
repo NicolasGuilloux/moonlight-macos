@@ -3,14 +3,15 @@
 //  Moonlight for macOS
 //
 //  The launcher's Settings panel, over the library. Settings that need features not available yet,
-//  such as installing games on the host, are shown greyed. Streaming settings stay in the Settings window.
+//  such as installing games on the host, are shown greyed. The streaming, controller and shortcut
+//  sections, in LauncherStreamSettings.swift, replace the panes of the former Settings window.
 //
 
 import ServiceManagement
 import SwiftUI
 
 private enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, machines, artwork, library, downloads, launch
+    case general, machines, streaming, controllers, shortcuts, artwork, library, downloads, launch
 
     var id: String { rawValue }
 
@@ -18,6 +19,9 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return String(localized: "General")
         case .machines: return String(localized: "Machines")
+        case .streaming: return String(localized: "Streaming")
+        case .controllers: return String(localized: "Controllers")
+        case .shortcuts: return String(localized: "Shortcuts")
         case .artwork: return String(localized: "Artwork")
         case .library: return String(localized: "Library")
         case .downloads: return String(localized: "Downloads")
@@ -29,6 +33,9 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return String(localized: "Startup, notifications and language")
         case .machines: return String(localized: "The computers that run your games")
+        case .streaming: return String(localized: "Video and sound of each screen, for each network")
+        case .controllers: return String(localized: "Controllers, drivers and stream window, for each machine")
+        case .shortcuts: return String(localized: "Keys handled while streaming")
         case .artwork: return String(localized: "Covers, heroes and logos from SteamGridDB")
         case .library: return String(localized: "Refreshing and showing the games")
         case .downloads: return String(localized: "Where and how games are installed")
@@ -40,6 +47,9 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "slider.horizontal.3"
         case .machines: return "pc"
+        case .streaming: return "display"
+        case .controllers: return "gamecontroller.fill"
+        case .shortcuts: return "command"
         case .artwork: return "photo"
         case .library: return "square.grid.2x2"
         case .downloads: return "arrow.down.to.line"
@@ -51,6 +61,9 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return Color(hex: 0x6B7280)
         case .machines: return Color(hex: 0x3B82F6)
+        case .streaming: return Color(hex: 0x0EA5E9)
+        case .controllers: return Color(hex: 0x22C55E)
+        case .shortcuts: return Color(hex: 0x64748B)
         case .artwork: return Color(hex: 0xEC4899)
         case .library: return Color(hex: 0x8B5CF6)
         case .downloads: return Color(hex: 0x14B8A6)
@@ -180,6 +193,9 @@ struct LauncherSettingsPanel: View {
         switch section {
         case .general: GeneralSettings()
         case .machines: MachineSettings(model: model)
+        case .streaming: StreamingSettings()
+        case .controllers: MachineStreamSettings(model: model)
+        case .shortcuts: ShortcutSettings()
         case .artwork: ArtworkSettings()
         case .library: LibrarySettings(model: model)
         case .downloads: DownloadSettings()
@@ -190,7 +206,7 @@ struct LauncherSettingsPanel: View {
 
 // MARK: - Building blocks
 
-private struct SettingsGroup<Content: View>: View {
+struct SettingsGroup<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
 
@@ -211,7 +227,7 @@ private struct SettingsGroup<Content: View>: View {
     }
 }
 
-private struct RowDivider: View {
+struct RowDivider: View {
     var body: some View {
         Rectangle()
             .fill(Color.white.opacity(0.08))
@@ -219,7 +235,7 @@ private struct RowDivider: View {
     }
 }
 
-private struct SettingsRow<Control: View>: View {
+struct SettingsRow<Control: View>: View {
     let title: String
     var hint: String?
     var soon = false
@@ -254,7 +270,7 @@ private struct SettingsRow<Control: View>: View {
 }
 
 /// The design's switch: green when on.
-private struct LauncherSwitch: View {
+struct LauncherSwitch: View {
     @Binding var isOn: Bool
 
     var body: some View {
@@ -282,13 +298,13 @@ private struct LauncherSwitch: View {
     }
 }
 
-private struct SegmentOption: Identifiable {
+struct SegmentOption: Identifiable {
     let id: String
     let title: String
     var available = true
 }
 
-private struct LauncherSegmented: View {
+struct LauncherSegmented: View {
     let options: [SegmentOption]
     @Binding var selection: String
 
@@ -316,7 +332,7 @@ private struct LauncherSegmented: View {
     }
 }
 
-private struct SmallButton: View {
+struct SmallButton: View {
     let title: String
     var height: CGFloat = 34
     let action: () -> Void
@@ -338,7 +354,7 @@ private struct SmallButton: View {
     }
 }
 
-private struct FieldBackground: ViewModifier {
+struct FieldBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .textFieldStyle(.plain)
@@ -350,7 +366,7 @@ private struct FieldBackground: ViewModifier {
     }
 }
 
-private struct MenuPicker: View {
+struct MenuPicker: View {
     let options: [(id: String, title: String)]
     @Binding var selection: String
 
@@ -728,16 +744,6 @@ private struct LaunchSettings: View {
             RowDivider()
             SettingsRow(title: String(localized: "Give up launching after"), soon: true) {
                 MenuPicker(options: [("60", "60 s")], selection: .constant("60"))
-            }
-        }
-
-        SettingsGroup(title: String(localized: "Streaming")) {
-            SettingsRow(title: String(localized: "Streaming settings"),
-                        hint: String(localized: "Resolution, frame rate, bitrate, screens, controllers and shortcuts")) {
-                SmallButton(title: String(localized: "Open…")) {
-                    model.settingsOpen = false
-                    model.onStreamSettings?()
-                }
             }
         }
     }

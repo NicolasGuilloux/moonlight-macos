@@ -8,6 +8,7 @@
 
 #import "VideoDecoderRenderer.h"
 #import "StreamConfiguration.h"
+#import "StreamStats.h"
 
 @protocol ConnectionCallbacks <NSObject>
 

@@ -115,6 +115,21 @@ final class GameLauncherPanel: NSObject {
             self?.handleKey(event) ?? event
         }
         scheduleRefresh()
+        Self.active = self
+    }
+
+    /// The launcher showing, which opens Settings… (⌘,).
+    private static weak var active: GameLauncherPanel?
+
+    /// Opens the Settings panel over the launcher. Returns false without a launcher, when no host is shown.
+    @objc static func openSettings() -> Bool {
+        guard let panel = active, let window = panel.view.window else {
+            return false
+        }
+        window.makeKeyAndOrderFront(nil)
+        panel.model.popover = nil
+        panel.model.settingsOpen = true
+        return true
     }
 
     deinit {
@@ -127,6 +142,9 @@ final class GameLauncherPanel: NSObject {
 
     /// Stops the timers and the keyboard handling, before the launcher is replaced by another host's.
     @objc func tearDown() {
+        if Self.active === self {
+            Self.active = nil
+        }
         refreshTimer?.invalidate()
         refreshTimer = nil
         if let keyMonitor {

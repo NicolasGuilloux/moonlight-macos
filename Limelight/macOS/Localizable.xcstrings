@@ -531,6 +531,16 @@
         }
       }
     },
+    "Auto gives each connected controller its own player." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto donne à chaque manette connectée son propre joueur."
+          }
+        }
+      }
+    },
     "Automatic" : {
       "localizations" : {
         "fr" : {
@@ -547,6 +557,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatique (%@)"
+          }
+        }
+      }
+    },
+    "Automatic picks Ethernet on a wired connection, On the Go on a personal hotspot or other metered connection, and WiFi otherwise." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique choisit Ethernet sur une connexion filaire, En déplacement sur un partage de connexion ou une autre connexion limitée, et Wi-Fi sinon."
           }
         }
       }
@@ -577,6 +597,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Disponibles à l'installation"
+          }
+        }
+      }
+    },
+    "Average frame receive time: %@ ms" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps moyen de réception d'une image : %@ ms"
+          }
+        }
+      }
+    },
+    "Average wait before decoding: %@ ms" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attente moyenne avant décodage : %@ ms"
           }
         }
       }
@@ -622,6 +662,16 @@
       }
     },
     "Below the Notch" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sous l'encoche"
+          }
+        }
+      }
+    },
+    "Below the notch" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -901,6 +951,36 @@
         }
       }
     },
+    "Controller driver" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilote des manettes"
+          }
+        }
+      }
+    },
+    "Controllers" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manettes"
+          }
+        }
+      }
+    },
+    "Controllers, drivers and stream window, for each machine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manettes, pilotes et fenêtre du stream, pour chaque machine"
+          }
+        }
+      }
+    },
     "Cover" : {
       "localizations" : {
         "fr" : {
@@ -1141,6 +1221,16 @@
         }
       }
     },
+    "Emulate the Guide button" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Émuler le bouton Guide"
+          }
+        }
+      }
+    },
     "Ending the Stream" : {
       "localizations" : {
         "fr" : {
@@ -1231,6 +1321,16 @@
         }
       }
     },
+    "For controllers without one" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour les manettes qui n'en ont pas"
+          }
+        }
+      }
+    },
     "For the service that will install games on the host" : {
       "localizations" : {
         "fr" : {
@@ -1241,12 +1341,32 @@
         }
       }
     },
+    "Forget" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oublier"
+          }
+        }
+      }
+    },
     "Forget Screen" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Oublier l'écran"
+          }
+        }
+      }
+    },
+    "Forget this screen" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oublier cet écran"
           }
         }
       }
@@ -1267,6 +1387,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fréquence d'images"
+          }
+        }
+      }
+    },
+    "Frame rate" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fréquence d'images"
+          }
+        }
+      }
+    },
+    "Frame rates, losses and latencies over the stream. ⌃⌥⇧S shows or hides them during a stream." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fréquences d'images, pertes et latences par-dessus le stream. ⌃⌥⇧S les affiche ou les masque pendant un stream."
+          }
+        }
+      }
+    },
+    "Frames lost on the network: %@ %%" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Images perdues sur le réseau : %@ %%"
           }
         }
       }
@@ -1523,6 +1673,16 @@
         }
       }
     },
+    "Host processing latency: %@ / %@ / %@ ms (min / max / average)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latence de traitement de l'hôte : %1$@ / %2$@ / %3$@ ms (min / max / moyenne)"
+          }
+        }
+      }
+    },
     "Host:" : {
       "localizations" : {
         "fr" : {
@@ -1683,6 +1843,16 @@
         }
       }
     },
+    "Keys handled while streaming" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touches gérées pendant le stream"
+          }
+        }
+      }
+    },
     "Language" : {
       "localizations" : {
         "fr" : {
@@ -1763,6 +1933,16 @@
         }
       }
     },
+    "Lets GeForce Experience adjust the game's settings to the stream" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laisse GeForce Experience adapter les réglages du jeu au stream"
+          }
+        }
+      }
+    },
     "Library" : {
       "localizations" : {
         "fr" : {
@@ -1833,6 +2013,16 @@
         }
       }
     },
+    "Machine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Machine"
+          }
+        }
+      }
+    },
     "Machines" : {
       "localizations" : {
         "fr" : {
@@ -1859,6 +2049,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Écran principal"
+          }
+        }
+      }
+    },
+    "Main screen: streams open on it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran principal : les streams s'ouvrent dessus"
           }
         }
       }
@@ -1953,6 +2153,16 @@
         }
       }
     },
+    "Mouse driver" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilote de la souris"
+          }
+        }
+      }
+    },
     "Multi-Controller Mode" : {
       "localizations" : {
         "fr" : {
@@ -1973,7 +2183,27 @@
         }
       }
     },
+    "Native" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Native"
+          }
+        }
+      }
+    },
     "Native Resolution" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résolution native"
+          }
+        }
+      }
+    },
+    "Native resolution" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -1999,6 +2229,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réseau"
+          }
+        }
+      }
+    },
+    "Network latency: %u ms (± %u ms)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latence réseau : %1$u ms (± %2$u ms)"
+          }
+        }
+      }
+    },
+    "Network profile" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil réseau"
           }
         }
       }
@@ -2089,6 +2339,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune clé"
+          }
+        }
+      }
+    },
+    "No machine yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune machine pour l'instant"
           }
         }
       }
@@ -2293,6 +2553,16 @@
         }
       }
     },
+    "Open the stream in full screen" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le stream en plein écran"
+          }
+        }
+      }
+    },
     "Open…" : {
       "localizations" : {
         "fr" : {
@@ -2309,6 +2579,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Optimiser les réglages des jeux"
+          }
+        }
+      }
+    },
+    "Optimize game settings" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optimiser les réglages du jeu"
           }
         }
       }
@@ -2463,6 +2743,16 @@
         }
       }
     },
+    "Play sound on the host" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouer le son sur l'hôte"
+          }
+        }
+      }
+    },
     "Prefer animated artwork" : {
       "localizations" : {
         "fr" : {
@@ -2563,6 +2853,16 @@
         }
       }
     },
+    "Received from the network: %@ FPS" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reçues du réseau : %@ ips"
+          }
+        }
+      }
+    },
     "Recent" : {
       "localizations" : {
         "fr" : {
@@ -2584,6 +2884,16 @@
       }
     },
     "Refresh Rate" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fréquence de rafraîchissement"
+          }
+        }
+      }
+    },
+    "Refresh rate" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -2703,6 +3013,16 @@
         }
       }
     },
+    "Removes its edited settings. It comes back with default settings when reconnected." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprime ses réglages modifiés. Il revient avec les réglages par défaut quand il est rebranché."
+          }
+        }
+      }
+    },
     "Remove…" : {
       "localizations" : {
         "fr" : {
@@ -2723,6 +3043,16 @@
         }
       }
     },
+    "Reset" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser"
+          }
+        }
+      }
+    },
     "Reset All" : {
       "localizations" : {
         "fr" : {
@@ -2739,6 +3069,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réinitialiser"
+          }
+        }
+      }
+    },
+    "Reset to default" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revenir aux réglages par défaut"
           }
         }
       }
@@ -2799,6 +3139,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reprendre la diffusion"
+          }
+        }
+      }
+    },
+    "Rumble" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vibrations"
           }
         }
       }
@@ -2869,6 +3219,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrée, mais SteamGridDB est injoignable : %@"
+          }
+        }
+      }
+    },
+    "Screen" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran"
           }
         }
       }
@@ -2983,12 +3343,42 @@
         }
       }
     },
+    "Sent to the screen: %@ FPS" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyées à l'écran : %@ ips"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réglages"
+          }
+        }
+      }
+    },
+    "Settings for" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages pour"
+          }
+        }
+      }
+    },
+    "Several controllers" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plusieurs manettes"
           }
         }
       }
@@ -3069,6 +3459,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher ou masquer le pointeur, en mode souris bureau à distance"
+          }
+        }
+      }
+    },
+    "Show or hide the stream statistics" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher ou masquer les statistiques du stream"
+          }
+        }
+      }
+    },
+    "Show stream statistics" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les statistiques du stream"
           }
         }
       }
@@ -3183,6 +3593,16 @@
         }
       }
     },
+    "Statistics" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statistiques"
+          }
+        }
+      }
+    },
     "Status" : {
       "localizations" : {
         "fr" : {
@@ -3266,6 +3686,16 @@
         }
       }
     },
+    "Stream Window" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fenêtre du stream"
+          }
+        }
+      }
+    },
     "Streaming" : {
       "localizations" : {
         "fr" : {
@@ -3297,6 +3727,16 @@
       }
     },
     "Swap A/B and X/Y Buttons" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inverser les boutons A/B et X/Y"
+          }
+        }
+      }
+    },
+    "Swap A/B and X/Y buttons" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -3406,6 +3846,16 @@
         }
       }
     },
+    "These settings are saved for each machine." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces réglages sont enregistrés pour chaque machine."
+          }
+        }
+      }
+    },
     "Try Again" : {
       "localizations" : {
         "fr" : {
@@ -3506,6 +3956,16 @@
         }
       }
     },
+    "Used now: %@ is the active network profile." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisé maintenant : %@ est le profil réseau actif."
+          }
+        }
+      }
+    },
     "Used when the active network profile is %@." : {
       "localizations" : {
         "fr" : {
@@ -3536,6 +3996,36 @@
         }
       }
     },
+    "Video and sound of each screen, for each network" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image et son de chaque écran, pour chaque réseau"
+          }
+        }
+      }
+    },
+    "Video codec" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codec vidéo"
+          }
+        }
+      }
+    },
+    "Video stream: %@ at %d FPS, %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flux vidéo : %1$@ à %2$d ips, %3$@"
+          }
+        }
+      }
+    },
     "Visuals" : {
       "localizations" : {
         "fr" : {
@@ -3562,6 +4052,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En attente de l'image du jeu"
+          }
+        }
+      }
+    },
+    "Waiting for the video…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de la vidéo…"
           }
         }
       }

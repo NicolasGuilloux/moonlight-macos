@@ -52,6 +52,8 @@
 @property (nonatomic) NSInteger shortcutKeyCode;
 /// In remote desktop mouse mode, whether the Mac's pointer shows over the stream.
 @property (nonatomic) BOOL showsLocalCursor;
+/// Statistics over the stream, shown with ⌃⌥⇧S or the Show Stream Statistics setting.
+@property (nonatomic, strong) StreamStatsOverlay *statsOverlay;
 
 @end
 
@@ -66,6 +68,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.shortcutKeyCode = -1;
+    self.statsOverlay = [[StreamStatsOverlay alloc] initWithFrame:NSZeroRect];
     
     self.cursorHiddenCounter = 0;
     
@@ -120,6 +123,7 @@
     
     self.windowWillCloseNotification = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         if ([weakSelf isOurWindowTheWindowInNotiifcation:note]) {
+            [weakSelf.statsOverlay stop];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (weakSelf.useSystemControllerDriver) {
                     [weakSelf.controllerSupport cleanup];
@@ -216,6 +220,7 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
     StreamShortcutPasteText,
     StreamShortcutToggleMouseMode,
     StreamShortcutToggleCursor,
+    StreamShortcutToggleStats,
 };
 
 /// The ⌃⌥⇧ shortcuts of Moonlight on other computers. The letter is looked up with the Mac's keyboard
@@ -234,6 +239,7 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
         {'v', kVK_ANSI_V, StreamShortcutPasteText},
         {'m', kVK_ANSI_M, StreamShortcutToggleMouseMode},
         {'c', kVK_ANSI_C, StreamShortcutToggleCursor},
+        {'s', kVK_ANSI_S, StreamShortcutToggleStats},
     };
     const size_t count = sizeof(shortcuts) / sizeof(shortcuts[0]);
     unichar letter = [HIDSupport layoutCharacterForKeyCode:event.keyCode];
@@ -327,6 +333,11 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
                 self.showsLocalCursor = !self.showsLocalCursor;
                 self.streamView.hidesCursor = self.hidSupport.shouldSendInputEvents && !self.showsLocalCursor;
             }
+            break;
+
+        case StreamShortcutToggleStats:
+            [self.statsOverlay attachTo:self.view];
+            self.statsOverlay.isShown = !self.statsOverlay.isShown;
             break;
 
         case StreamShortcutNone:
@@ -750,6 +761,8 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
 - (void)connectionStarted {
     dispatch_async(dispatch_get_main_queue(), ^{
         self.streamView.statusText = nil;
+        [self.statsOverlay attachTo:self.view];
+        self.statsOverlay.isShown = StreamStatsOverlay.showsByDefault;
         if ([self.delegate respondsToSelector:@selector(streamDidConnect)]) {
             [self.delegate streamDidConnect];
         }

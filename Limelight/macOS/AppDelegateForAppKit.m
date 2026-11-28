@@ -80,6 +80,11 @@ typedef enum : NSUInteger {
 }
 
 - (IBAction)showPreferences:(id)sender {
+    // The launcher's Settings panel has every setting. The former window stays for when no host is shown.
+    if ([GameLauncherPanel openSettings]) {
+        return;
+    }
+
     self.preferencesWC.window.frameAutosaveName = @"Preferences Window";
     [self.preferencesWC.window moonlight_centerWindowOnFirstRunWithSize:CGSizeZero];
 

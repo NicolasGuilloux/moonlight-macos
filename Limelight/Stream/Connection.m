@@ -17,6 +17,86 @@
 
 #include "Limelight.h"
 #include "opus_multistream.h"
+#include <os/lock.h>
+
+/// Video counters over one window of about a second.
+typedef struct {
+    uint64_t startMs;
+    uint32_t receivedFrames;
+    uint32_t renderedFrames;
+    uint32_t networkDroppedFrames;
+    uint64_t totalReceiveMs;
+    uint64_t totalQueueMs;
+    uint32_t hostLatencyFrames;
+    uint64_t totalHostLatency; // In 1/10 ms.
+    uint16_t minHostLatency;
+    uint16_t maxHostLatency;
+} VideoStatsWindow;
+
+static os_unfair_lock statsLock = OS_UNFAIR_LOCK_INIT;
+static VideoStatsWindow currentStatsWindow;
+static VideoStatsWindow lastStatsWindow;
+static BOOL hasLastStatsWindow;
+static int lastFrameNumber;
+static int videoWidth, videoHeight, videoFrameRate, videoFormatValue;
+static BOOL videoRunning;
+
+@implementation StreamStats
+
++ (StreamStats *)current
+{
+    os_unfair_lock_lock(&statsLock);
+    if (!videoRunning) {
+        os_unfair_lock_unlock(&statsLock);
+        return nil;
+    }
+    uint64_t now = LiGetMillis();
+    if (now - currentStatsWindow.startMs >= 1000) {
+        lastStatsWindow = currentStatsWindow;
+        hasLastStatsWindow = YES;
+        memset(&currentStatsWindow, 0, sizeof(currentStatsWindow));
+        currentStatsWindow.startMs = now;
+        // Keeps the window's length, to turn counts into rates.
+        lastStatsWindow.startMs = now - lastStatsWindow.startMs;
+    }
+    VideoStatsWindow window = lastStatsWindow;
+    BOOL hasWindow = hasLastStatsWindow;
+    StreamStats *stats = [[StreamStats alloc] init];
+    stats.width = videoWidth;
+    stats.height = videoHeight;
+    stats.targetFps = videoFrameRate;
+    stats.hevc = (videoFormatValue & VIDEO_FORMAT_MASK_H265) != 0;
+    stats.hdr = (videoFormatValue & VIDEO_FORMAT_MASK_10BIT) != 0;
+    os_unfair_lock_unlock(&statsLock);
+
+    if (hasWindow && window.startMs > 0) {
+        double seconds = window.startMs / 1000.0;
+        stats.receivedFps = window.receivedFrames / seconds;
+        stats.renderedFps = window.renderedFrames / seconds;
+        uint32_t expected = window.receivedFrames + window.networkDroppedFrames;
+        stats.networkDropPercent = expected > 0 ? 100.0 * window.networkDroppedFrames / expected : 0;
+        if (window.receivedFrames > 0) {
+            stats.averageReceiveMs = (double)window.totalReceiveMs / window.receivedFrames;
+            stats.averageQueueMs = (double)window.totalQueueMs / window.receivedFrames;
+        }
+        if (window.hostLatencyFrames > 0) {
+            stats.hasHostLatency = YES;
+            stats.minHostLatencyMs = window.minHostLatency / 10.0;
+            stats.maxHostLatencyMs = window.maxHostLatency / 10.0;
+            stats.averageHostLatencyMs = (double)window.totalHostLatency / 10.0 / window.hostLatencyFrames;
+        }
+    }
+
+    uint32_t rtt, rttVariance;
+    if (LiGetEstimatedRttInfo(&rtt, &rttVariance)) {
+        stats.hasRtt = YES;
+        stats.rttMs = rtt;
+        stats.rttVarianceMs = rttVariance;
+    }
+    return stats;
+}
+
+@end
 
 @implementation Connection {
     SERVER_INFORMATION _serverInfo;
@@ -59,24 +139,88 @@ static VideoDecoderRenderer* renderer;
 
 int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags)
 {
+    os_unfair_lock_lock(&statsLock);
+    videoWidth = width;
+    videoHeight = height;
+    videoFrameRate = redrawRate;
+    videoFormatValue = videoFormat;
+    memset(&currentStatsWindow, 0, sizeof(currentStatsWindow));
+    hasLastStatsWindow = NO;
+    lastFrameNumber = 0;
+    os_unfair_lock_unlock(&statsLock);
+
     [renderer setupWithVideoFormat:videoFormat frameRate:redrawRate];
     return 0;
 }
 
 void DrStart(void)
 {
+    os_unfair_lock_lock(&statsLock);
+    videoRunning = YES;
+    currentStatsWindow.startMs = LiGetMillis();
+    os_unfair_lock_unlock(&statsLock);
+
     [renderer start];
 }
 
 void DrStop(void)
 {
+    os_unfair_lock_lock(&statsLock);
+    videoRunning = NO;
+    hasLastStatsWindow = NO;
+    os_unfair_lock_unlock(&statsLock);
+
     [renderer stop];
 
     _callbacks = nil;
     renderer = nil;
 }
 
+static int SubmitDecodeUnitToRenderer(PDECODE_UNIT decodeUnit);
+
+/// Counts a frame received from the network, before it goes to the decoder.
+static void CountReceivedFrame(PDECODE_UNIT decodeUnit)
+{
+    os_unfair_lock_lock(&statsLock);
+    if (lastFrameNumber != 0 && decodeUnit->frameNumber > lastFrameNumber + 1) {
+        currentStatsWindow.networkDroppedFrames += decodeUnit->frameNumber - lastFrameNumber - 1;
+    }
+    lastFrameNumber = decodeUnit->frameNumber;
+    currentStatsWindow.receivedFrames++;
+    currentStatsWindow.totalReceiveMs += decodeUnit->enqueueTimeMs - decodeUnit->receiveTimeMs;
+    currentStatsWindow.totalQueueMs += LiGetMillis() - decodeUnit->enqueueTimeMs;
+    if (decodeUnit->frameHostProcessingLatency != 0) {
+        uint16_t latency = decodeUnit->frameHostProcessingLatency;
+        if (currentStatsWindow.hostLatencyFrames == 0 || latency < currentStatsWindow.minHostLatency) {
+            currentStatsWindow.minHostLatency = latency;
+        }
+        if (latency > currentStatsWindow.maxHostLatency) {
+            currentStatsWindow.maxHostLatency = latency;
+        }
+        currentStatsWindow.hostLatencyFrames++;
+        currentStatsWindow.totalHostLatency += latency;
+    }
+    os_unfair_lock_unlock(&statsLock);
+}
+
+static void CountRenderedFrame(void)
+{
+    os_unfair_lock_lock(&statsLock);
+    currentStatsWindow.renderedFrames++;
+    os_unfair_lock_unlock(&statsLock);
+}
+
 int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
+{
+    CountReceivedFrame(decodeUnit);
+    int ret = SubmitDecodeUnitToRenderer(decodeUnit);
+    if (ret == DR_OK) {
+        CountRenderedFrame();
+    }
+    return ret;
+}
+
+static int SubmitDecodeUnitToRenderer(PDECODE_UNIT decodeUnit)
 {
     int offset = 0;
     int ret;

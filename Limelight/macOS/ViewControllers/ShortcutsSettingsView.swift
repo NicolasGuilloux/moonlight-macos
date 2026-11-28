@@ -38,6 +38,8 @@ struct ShortcutsSettingsView: View {
                     Divider()
                     ShortcutRow(keys: ["⌃", "⌥", "⇧", "D"], action: "Minimize the window")
                     Divider()
+                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "S"], action: "Show or hide the stream statistics")
+                    Divider()
                     ShortcutRow(keys: ["⌘", "1"], action: "Resize the window to the stream's resolution")
                     Divider()
                     ShortcutRow(keys: ["⌘", "H"], action: "Hide Moonlight, when not in full screen")
