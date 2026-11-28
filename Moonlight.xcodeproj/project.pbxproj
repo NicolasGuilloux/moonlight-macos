@@ -118,6 +118,7 @@
 				macOS/ViewControllers/SettingsHostingController.swift,
 				macOS/ViewControllers/SettingsModel.swift,
 				macOS/ViewControllers/SettingsView.swift,
+				macOS/ViewControllers/ShortcutsSettingsView.swift,
 				macOS/ViewControllers/StreamViewController.m,
 				macOS/Views/AppCellView.m,
 				macOS/Views/CollectionView.m,

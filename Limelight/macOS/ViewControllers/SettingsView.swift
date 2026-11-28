@@ -12,6 +12,7 @@ import SwiftUI
 enum SettingsPaneType: Int, CaseIterable {
     case screens = 0
     case library = 5
+    case shortcuts = 6
     case input = 2
     case app = 3
     case legacy = 4
@@ -22,6 +23,8 @@ enum SettingsPaneType: Int, CaseIterable {
             return "Screens"
         case .library:
             return "Library"
+        case .shortcuts:
+            return "Shortcuts"
         case .input:
             return "Input"
         case .app:
@@ -37,6 +40,8 @@ enum SettingsPaneType: Int, CaseIterable {
             return "display"
         case .library:
             return "square.grid.2x2.fill"
+        case .shortcuts:
+            return "command"
         case .input:
             return "keyboard.fill"
         case .app:
@@ -52,6 +57,8 @@ enum SettingsPaneType: Int, CaseIterable {
             return .blue
         case .library:
             return .orange
+        case .shortcuts:
+            return .gray
         case .input:
             return .purple
         case .app:
@@ -61,9 +68,9 @@ enum SettingsPaneType: Int, CaseIterable {
         }
     }
 
-    /// Host panes edit the host chosen in the toolbar; the Screens and Library panes apply to every host.
+    /// Host panes edit the host chosen in the toolbar; the Screens, Library and Shortcuts panes apply to every host.
     var isHostPane: Bool {
-        self != .screens && self != .library
+        self != .screens && self != .library && self != .shortcuts
     }
 }
 
@@ -145,6 +152,8 @@ struct Detail: View {
                 ScreensView()
             case .library:
                 LibrarySettingsView()
+            case .shortcuts:
+                ShortcutsSettingsView()
             case .input:
                 SettingPaneLoader(settingsModel) {
                     InputView()
