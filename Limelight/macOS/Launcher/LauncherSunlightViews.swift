@@ -615,6 +615,9 @@ enum SunlightStatusText {
         case .found: return String(localized: "Found, not paired")
         case .connecting: return String(localized: "Connecting…")
         case .connected:
+            if companion.usesSunshinePairing {
+                return String(localized: "Connected through Sunshine pairing")
+            }
             if let version = companion.info?.version {
                 return String(localized: "Connected · version \(version)")
             }

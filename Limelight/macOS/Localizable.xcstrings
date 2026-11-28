@@ -1201,12 +1201,32 @@
         }
       }
     },
+    "Connect with the pairing this Mac already has with Sunshine, without a PIN" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se connecter avec le jumelage que ce Mac a déjà avec Sunshine, sans code PIN"
+          }
+        }
+      }
+    },
     "Connected" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connecté"
+          }
+        }
+      }
+    },
+    "Connected through Sunshine pairing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecté via le jumelage Sunshine"
           }
         }
       }
@@ -4657,6 +4677,16 @@
         }
       }
     },
+    "Stop using Sunlight on this Mac. Unpairing is done in Sunshine." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus utiliser Sunlight sur ce Mac. La dissociation se fait dans Sunshine."
+          }
+        }
+      }
+    },
     "Stores" : {
       "localizations" : {
         "fr" : {
@@ -4803,6 +4833,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sunlight est introuvable sur le réseau. Vérifiez qu'il fonctionne sur le PC, ou saisissez son adresse dans Réglages › Machines."
+          }
+        }
+      }
+    },
+    "Sunshine no longer accepts this Mac's pairing with Sunlight. Pair with Sunlight using a PIN." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine n'accepte plus le jumelage de ce Mac avec Sunlight. Jumelez Sunlight avec un code PIN."
           }
         }
       }
@@ -5057,6 +5097,16 @@
         }
       }
     },
+    "This Mac no longer uses Sunlight. To unpair it, remove it from the paired clients in Sunshine." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n'utilise plus Sunlight. Pour le dissocier, retirez-le des clients jumelés dans Sunshine."
+          }
+        }
+      }
+    },
     "This address isn't valid." : {
       "localizations" : {
         "fr" : {
@@ -5283,6 +5333,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatique"
+          }
+        }
+      }
+    },
+    "Use Sunshine Pairing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser le jumelage Sunshine"
           }
         }
       }
@@ -5603,6 +5663,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "l'hôte"
+          }
+        }
+      }
+    },
+    "version %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "version %@"
           }
         }
       }

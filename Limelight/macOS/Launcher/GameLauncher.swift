@@ -289,7 +289,10 @@ final class GameLauncherPanel: NSObject {
         }
         model.companion.setHost(host.map { host in
             let addresses = [host.activeAddress, host.address, host.localAddress, host.externalAddress, host.ipv6Address]
-            return SunlightHostRef(uuid: host.uuid, name: host.name, addresses: addresses.compactMap { $0 })
+            // Moonlight pins Sunshine's certificate as DER once paired.
+            let sunshineFingerprint = host.pairState == .paired ? host.serverCert.map { SunlightSunshinePairing.fingerprint(ofDER: $0) } : nil
+            return SunlightHostRef(uuid: host.uuid, name: host.name, addresses: addresses.compactMap { $0 },
+                                   sunshineFingerprint: sunshineFingerprint)
         })
         model.hostAddress = host.map { LauncherHost(host: $0, isCurrent: true) }?.address
         model.hostOnline = host?.state == .online

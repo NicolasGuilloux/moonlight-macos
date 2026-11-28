@@ -5,3 +5,4 @@
 #import "DataManager.h"
 #import "TemporaryHost.h"
 #import "StreamStats.h"
+#import "CryptoManager.h"

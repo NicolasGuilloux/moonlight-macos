@@ -17,6 +17,9 @@ struct SunlightHostRef: Equatable {
     let uuid: String
     let name: String
     let addresses: [String]
+    /// SHA-256 of the DER of the server certificate Moonlight pinned when it paired with Sunshine; nil when
+    /// the host isn't paired. Sunlight serving that same certificate can reuse Sunshine's pairing.
+    var sunshineFingerprint: String?
 }
 
 /// Something to tell the user: a toast, and a notification when the window isn't in front.
@@ -95,6 +98,8 @@ final class SunlightCompanion: ObservableObject {
     @Published private(set) var disks: SunlightLibraries?
     /// Games with their details, loaded when their page opens.
     @Published private(set) var detailed: [SunlightGameKey: SunlightGame] = [:]
+    /// Trying Sunshine's pairing with a companion that isn't paired yet.
+    @Published private(set) var isTryingSunshine = false
     let downloads = SunlightDownloads()
 
     var onNotice: ((SunlightNotice) -> Void)?
@@ -104,6 +109,10 @@ final class SunlightCompanion: ObservableObject {
     private(set) var client: SunlightClient?
     private var host: SunlightHostRef?
     private let store: SunlightStore
+    private let identities: SunlightIdentityProviding?
+    /// The address and Sunshine certificate of the last Sunshine attempt of a companion that isn't paired,
+    /// so it's tried once each time either changes, and not again right after it failed.
+    private var sunshineTried: String?
     private let discovery: SunlightDiscovery
     private var discoveryObserver: AnyCancellable?
     private var stream: SunlightEventStream?
@@ -118,9 +127,11 @@ final class SunlightCompanion: ObservableObject {
     /// Changes when the host or the pairing changes, so late answers are dropped.
     private var generation = 0
 
-    init(store: SunlightStore = .shared, discovery: SunlightDiscovery = .shared) {
+    init(store: SunlightStore = .shared, discovery: SunlightDiscovery = .shared,
+         identities: SunlightIdentityProviding? = MoonlightClientIdentity.shared) {
         self.store = store
         self.discovery = discovery
+        self.identities = identities
     }
 
     deinit {
@@ -139,6 +150,16 @@ final class SunlightCompanion: ObservableObject {
 
     var isConnected: Bool {
         status == .connected
+    }
+
+    /// Paired through Sunshine's pairing: no PIN and no token, and unpairing is done in Sunshine.
+    var usesSunshinePairing: Bool {
+        isPaired && record?.authMode == .sunshine
+    }
+
+    /// The user chose Forget for the Sunshine pairing, which could be used again.
+    var canUseSunshinePairing: Bool {
+        !isPaired && record?.ignoresSunshinePairing == true && host?.sunshineFingerprint != nil
     }
 
     /// The address to use: Bonjour's for the paired server, else the saved or typed one.
@@ -226,6 +247,7 @@ final class SunlightCompanion: ObservableObject {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in self?.matchAdvertisement() }
         }
+        sunshineTried = nil
         matchAdvertisement()
         if isPaired {
             connect()
@@ -257,6 +279,20 @@ final class SunlightCompanion: ObservableObject {
             }
         }
         updateStatus()
+        trySunshinePairing()
+    }
+
+    /// Connects through Sunshine's pairing a companion found for a host Moonlight paired, once for each
+    /// address and certificate. Older servers and other cases fall back to PIN pairing.
+    private func trySunshinePairing() {
+        guard let host, let fingerprint = host.sunshineFingerprint, !isPaired, !isTryingSunshine, !pairing.isActive,
+              record?.ignoresSunshinePairing != true, let endpoint else { return }
+        guard sunshineAttemptKey(endpoint, fingerprint) != sunshineTried else { return }
+        connect()
+    }
+
+    private func sunshineAttemptKey(_ endpoint: SunlightEndpoint, _ fingerprint: String) -> String {
+        "\(endpoint)|\(fingerprint)"
     }
 
     private var isUnreachable: Bool {
@@ -266,7 +302,7 @@ final class SunlightCompanion: ObservableObject {
 
     private func updateStatus() {
         guard !isPaired else { return }
-        let newStatus: Status = host != nil && endpoint != nil ? .found : .notFound
+        let newStatus: Status = isTryingSunshine ? .connecting : host != nil && endpoint != nil ? .found : .notFound
         if status != newStatus {
             status = newStatus
         }
@@ -274,43 +310,102 @@ final class SunlightCompanion: ObservableObject {
 
     // MARK: Connection
 
-    /// Connects to the paired companion: reads the token, checks it, loads the library and opens the event stream.
-    /// The token is read in the background: the Keychain may wait on a prompt, shown as connecting meanwhile.
+    /// Connects to the companion: through Sunshine's pairing when the server serves the Sunshine certificate
+    /// Moonlight pinned and accepts its client certificate, else with the token of a PIN pairing. Then loads
+    /// the library and opens the event stream. Moonlight's identity and the token are read in the background:
+    /// the Keychain may wait on a prompt, shown as connecting meanwhile.
     func connect() {
-        guard let host, let record, record.isPaired else { return }
+        guard let host else { return }
+        let record = self.record
+        let isPaired = record?.isPaired == true
+        let sunshineFingerprint = host.sunshineFingerprint
+        let advertised = advertisement?.endpoint != nil && advertisement?.endpoint == endpoint ? advertisement?.fingerprint : nil
+        let precheck = SunlightSunshinePairing.precheck(sunshineFingerprint: sunshineFingerprint,
+                                                        optedOut: record?.ignoresSunshinePairing == true,
+                                                        advertisedFingerprint: advertised)
+        guard isPaired || precheck == nil else { return }
         guard let endpoint else {
             status = .unreachable(String(localized: "Sunlight wasn't found on the network."))
             scheduleRetry()
             return
         }
         disconnect()
+        if !isPaired, let sunshineFingerprint {
+            isTryingSunshine = true
+            sunshineTried = sunshineAttemptKey(endpoint, sunshineFingerprint)
+        }
         status = .connecting
         let generation = generation
         let store = store
+        let identities = identities
         connectTask = Task { [weak self] in
-            let token = await store.loadToken(forHost: host.uuid)
+            let sunshine: (client: SunlightClient, info: SunlightInfo)?
+            let next: SunlightAuthPolicy.Next
+            if let precheck {
+                (sunshine, next) = (nil, SunlightAuthPolicy.next(after: precheck, record: record))
+            } else if let sunshineFingerprint {
+                let identity = await identities?.identity()
+                switch await SunlightSunshinePairing.attempt(endpoint: endpoint, sunshineFingerprint: sunshineFingerprint, identity: identity) {
+                case .connected(let client, let info, _):
+                    (sunshine, next) = ((client, info), .token)
+                case .fallback(let fallback):
+                    (sunshine, next) = (nil, SunlightAuthPolicy.next(after: fallback, record: record))
+                }
+            } else {
+                (sunshine, next) = (nil, .token)
+            }
+            let token = sunshine == nil && next == .token ? await store.loadToken(forHost: host.uuid) : nil
             let client: SunlightClient? = await MainActor.run { [weak self] in
                 guard let self, !Task.isCancelled, self.generation == generation else { return nil }
-                guard let token else {
-                    // Paired but the token is gone from the Keychain.
-                    self.forgetLocally(notice: nil)
-                    return nil
+                self.isTryingSunshine = false
+                if let sunshine, let sunshineFingerprint {
+                    store.saveSunshinePairing(hostID: host.uuid, serverID: sunshine.info.id, name: sunshine.info.name,
+                                              endpoint: endpoint, fingerprint: sunshineFingerprint)
+                    self.record = store.record(forHost: host.uuid)
+                    sunshine.client.language = Self.language
+                    self.client = sunshine.client
+                    return sunshine.client
                 }
-                do {
-                    let client = try SunlightClient(endpoint: endpoint, fingerprint: record.fingerprint, token: token)
-                    client.language = Self.language
-                    self.client = client
-                    return client
-                } catch {
-                    self.status = .unreachable(error.localizedDescription)
+                switch next {
+                case .retry(let error):
+                    self.handle(error, retry: true)
                     return nil
+                case .pin:
+                    if isPaired {
+                        // Paired through Sunshine, which no longer accepts this Mac, or a server that changed.
+                        self.forgetLocally(notice: .unpaired(Self.sunshineRefusedMessage))
+                    } else {
+                        self.status = .notFound
+                        self.updateStatus()
+                    }
+                    return nil
+                case .token:
+                    guard isPaired, let record, let token else {
+                        // Paired but the token is gone from the Keychain.
+                        self.forgetLocally(notice: nil)
+                        return nil
+                    }
+                    do {
+                        let client = try SunlightClient(endpoint: endpoint, fingerprint: record.fingerprint, token: token)
+                        client.language = Self.language
+                        self.client = client
+                        return client
+                    } catch {
+                        self.status = .unreachable(error.localizedDescription)
+                        return nil
+                    }
                 }
             }
             guard let client else { return }
             do {
-                let info = try await client.info()
-                guard info.paired != false else {
-                    throw SunlightError.unauthorized
+                let info: SunlightInfo
+                if let known = sunshine?.info {
+                    info = known
+                } else {
+                    info = try await client.info()
+                    guard info.paired != false else {
+                        throw SunlightError.unauthorized
+                    }
                 }
                 async let providers = client.providers()
                 async let games = client.games()
@@ -341,6 +436,10 @@ final class SunlightCompanion: ObservableObject {
         }
     }
 
+    private static var sunshineRefusedMessage: String {
+        String(localized: "Sunshine no longer accepts this Mac's pairing with Sunlight. Pair with Sunlight using a PIN.")
+    }
+
     private func disconnect() {
         connectTask?.cancel()
         connectTask = nil
@@ -350,6 +449,7 @@ final class SunlightCompanion: ObservableObject {
         retryTimer?.invalidate()
         retryTimer = nil
         client = nil
+        isTryingSunshine = false
     }
 
     private func openEventStream(_ client: SunlightClient) {
@@ -372,7 +472,7 @@ final class SunlightCompanion: ObservableObject {
             case .waiting:
                 self.status = .unreachable(String(localized: "Reconnecting to Sunlight…"))
             case .unauthorized:
-                self.forgetLocally(notice: .unpaired(SunlightError.unauthorized.localizedDescription))
+                self.forgetLocally(notice: .unpaired(self.unpairedMessage(SunlightError.unauthorized)))
             case .connecting, .stopped:
                 break
             }
@@ -389,17 +489,25 @@ final class SunlightCompanion: ObservableObject {
         }
     }
 
-    /// 401: the server forgot this Mac. A changed certificate is treated the same way, for safety.
+    /// 401: the server forgot this Mac, or Sunshine unpaired it. A changed certificate is treated the same way,
+    /// for safety. Either way the companion is shown as not paired, with PIN pairing offered.
     private func handle(_ error: Error, retry: Bool = false) {
-        switch error as? SunlightError {
-        case .unauthorized?, .certificateMismatch?:
-            forgetLocally(notice: .unpaired((error as? SunlightError)?.localizedDescription ?? ""))
-        default:
-            if retry {
-                status = .unreachable(error.localizedDescription)
-                scheduleRetry()
-            }
+        switch SunlightAuthPolicy.reaction(to: error, retrying: retry) {
+        case .unpair:
+            forgetLocally(notice: .unpaired(unpairedMessage(error)))
+        case .retry:
+            status = .unreachable(error.localizedDescription)
+            scheduleRetry()
+        case .ignore:
+            break
         }
+    }
+
+    private func unpairedMessage(_ error: Error) -> String {
+        if usesSunshinePairing, (error as? SunlightError) == .unauthorized {
+            return Self.sunshineRefusedMessage
+        }
+        return error.localizedDescription
     }
 
     private static var language: String? {
@@ -518,23 +626,46 @@ final class SunlightCompanion: ObservableObject {
         Foundation.Host.current().localizedName ?? "Mac"
     }
 
-    /// Forgets the pairing on this Mac, and on the server when it supports it.
+    /// Forgets the pairing on this Mac, and on the server when it supports it. A companion reached through
+    /// Sunshine's pairing is only no longer used: the Mac is unpaired in Sunshine, not in Sunlight.
     func forget() {
-        if let client {
+        let plan = SunlightAuthPolicy.forget(record)
+        if plan.revokesOnServer, let client, !client.usesClientIdentity {
             Task {
                 // Older servers don't have DELETE /v1/pair: the device stays listed there until revoked.
                 try? await client.unpair()
             }
         }
-        forgetLocally(notice: nil)
+        if plan.ignoresSunshinePairing {
+            forgetLocally(notice: .unpaired(Self.sunshineForgottenMessage), ignoringSunshine: true)
+        } else {
+            forgetLocally(notice: nil)
+        }
     }
 
-    private func forgetLocally(notice: SunlightNotice?) {
+    static var sunshineForgottenMessage: String {
+        String(localized: "This Mac no longer uses Sunlight. To unpair it, remove it from the paired clients in Sunshine.")
+    }
+
+    /// Uses Sunshine's pairing again after a Forget.
+    func useSunshinePairing() {
+        guard let host, record?.ignoresSunshinePairing == true else { return }
+        store.useSunshinePairing(forHost: host.uuid)
+        record = store.record(forHost: host.uuid)
+        sunshineTried = nil
+        trySunshinePairing()
+    }
+
+    private func forgetLocally(notice: SunlightNotice?, ignoringSunshine: Bool = false) {
         guard let host else { return }
         disconnect()
         generation += 1
-        store.forgetPairing(hostID: host.uuid)
+        store.forgetPairing(hostID: host.uuid, ignoringSunshine: ignoringSunshine)
         record = store.record(forHost: host.uuid)
+        // Not tried again at once: only when the address or the certificate changes, or the host is chosen again.
+        if let endpoint, let fingerprint = host.sunshineFingerprint {
+            sunshineTried = sunshineAttemptKey(endpoint, fingerprint)
+        }
         info = nil
         games = []
         providers = [:]
@@ -567,6 +698,7 @@ final class SunlightCompanion: ObservableObject {
             connect()
         } else {
             updateStatus()
+            trySunshinePairing()
         }
         return true
     }

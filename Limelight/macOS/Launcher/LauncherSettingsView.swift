@@ -536,8 +536,17 @@ private struct SunlightSettings: View {
                         SmallButton(title: String(localized: "Forget"), height: 30) {
                             companion.forget()
                         }
-                        .help(Text("Forget the pairing on this Mac and on the PC"))
+                        .help(companion.usesSunshinePairing
+                              ? Text("Stop using Sunlight on this Mac. Unpairing is done in Sunshine.")
+                              : Text("Forget the pairing on this Mac and on the PC"))
                     } else {
+                        if companion.canUseSunshinePairing {
+                            SmallButton(title: String(localized: "Use Sunshine Pairing"), height: 30) {
+                                companion.useSunshinePairing()
+                            }
+                            .help(Text("Connect with the pairing this Mac already has with Sunshine, without a PIN"))
+                            .disabled(companion.status != .found)
+                        }
                         SmallButton(title: String(localized: "Pair…"), height: 30) {
                             model.settingsOpen = false
                             model.openPairing()
@@ -567,6 +576,9 @@ private struct SunlightSettings: View {
         var text = SunlightStatusText.text(companion)
         if let name = companion.serverName, companion.isPaired {
             text = "\(name) · \(text)"
+        }
+        if companion.usesSunshinePairing, companion.isConnected, let version = companion.info?.version {
+            text += " · " + String(localized: "version \(version)")
         }
         if case .unreachable(let reason) = companion.status, !reason.isEmpty {
             text += " (\(reason))"
