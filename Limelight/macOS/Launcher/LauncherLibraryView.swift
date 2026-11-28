@@ -342,7 +342,8 @@ struct LibraryHeroScreen: View {
                     .font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.6))
                     .frame(width: size.width - 24, alignment: .trailing)
-                    .offset(y: artHeight * 0.73)
+                    // Above the shelf, which covers it in a short window.
+                    .offset(y: min(artHeight * 0.73, size.height - Self.shelfHeight - 34))
             }
 
             if let game {

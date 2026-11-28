@@ -344,10 +344,14 @@ private struct Lightbox: View {
                 .onTapGesture(perform: close)
             SunlightImage(artwork: artwork, url: url, contentMode: .fit)
                 .background(Color.clear)
-                .padding(56)
+                .padding(.horizontal, 56)
+                .padding(.top, LauncherTopBar.height + 46)
+                .padding(.bottom, 56)
                 .onTapGesture(perform: close)
+            // Below the top bar, which stays over the screen and would cover it.
             GlassButton(title: String(localized: "Close"), systemImage: "xmark", height: 30, action: close)
-                .padding(24)
+                .padding(.top, LauncherTopBar.height + 8)
+                .padding(.trailing, 24)
         }
     }
 }
