@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build a Release Moonlight.app signed with the first local "Apple Development"
+# Build a Release Moonshine.app signed with the first local "Apple Development"
 # identity. Ad-hoc signing does not work: the target uses the hardened runtime,
 # whose library validation rejects ad-hoc embedded frameworks (SDL2, OpenSSL).
 set -eu
@@ -16,4 +16,4 @@ xcodebuild -project Moonlight.xcodeproj -scheme "Moonlight for macOS" -configura
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="$TEAM" \
   PROVISIONING_PROFILE_SPECIFIER="" build
 
-echo "Built: $(pwd)/build/DerivedData/Build/Products/Release/Moonlight.app"
+echo "Built: $(pwd)/build/DerivedData/Build/Products/Release/Moonshine.app"

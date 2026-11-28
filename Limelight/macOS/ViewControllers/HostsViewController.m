@@ -369,7 +369,7 @@ static NSString *const RecentHostsKey = @"recentHostUUIDs";
 
     alert.alertStyle = NSAlertStyleInformational;
     alert.messageText = NSLocalizedString(@"Add Host Manually", @"Add host alert");
-    alert.informativeText = NSLocalizedString(@"If Moonlight doesn't find your gaming PC automatically, enter its IP address.", @"Add host alert");
+    alert.informativeText = NSLocalizedString(@"If Moonshine doesn't find your gaming PC automatically, enter its IP address.", @"Add host alert");
 
     NSTextField *inputField = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 200, 24)];
     inputField.identifier = @"addHostField";

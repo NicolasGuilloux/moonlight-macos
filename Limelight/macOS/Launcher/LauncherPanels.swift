@@ -20,7 +20,7 @@ struct MachinesPanel: View {
                 .padding(.bottom, 6)
 
             if model.hosts.isEmpty {
-                Text("No host found yet. Moonlight looks for hosts on your network; you can also add one by its address.")
+                Text("No host found yet. Moonshine looks for hosts on your network; you can also add one by its address.")
                     .font(.system(size: 13))
                     .foregroundColor(.white.opacity(0.68))
                     .fixedSize(horizontal: false, vertical: true)

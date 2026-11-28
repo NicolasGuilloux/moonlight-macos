@@ -436,7 +436,7 @@ struct ShortcutSettings: View {
             RowDivider()
             ShortcutLine(keys: ["⌘", "1"], action: String(localized: "Resize the window to the stream's resolution"))
             RowDivider()
-            ShortcutLine(keys: ["⌘", "H"], action: String(localized: "Hide Moonlight, when not in full screen"))
+            ShortcutLine(keys: ["⌘", "H"], action: String(localized: "Hide Moonshine, when not in full screen"))
         }
 
         SettingsGroup(title: String(localized: "Ending the Stream")) {
@@ -448,7 +448,7 @@ struct ShortcutSettings: View {
             RowDivider()
             ShortcutLine(keys: ["⌘", "W"], action: String(localized: "Choose to disconnect or to quit the game"))
             RowDivider()
-            ShortcutLine(keys: ["⌃", "⌥", "⇧", "E"], action: String(localized: "Disconnect, and quit Moonlight"))
+            ShortcutLine(keys: ["⌃", "⌥", "⇧", "E"], action: String(localized: "Disconnect, and quit Moonshine"))
         }
 
         SettingsGroup(title: String(localized: "Keyboard Layout")) {

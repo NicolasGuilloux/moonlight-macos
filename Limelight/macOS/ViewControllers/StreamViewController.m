@@ -640,7 +640,7 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
         return;
     }
     
-    CFStringRef reasonForActivity= CFSTR("Moonlight streaming");
+    CFStringRef reasonForActivity= CFSTR("Moonshine streaming");
     
     IOPMAssertionID assertionID;
     IOReturn success = IOPMAssertionCreateWithName(kIOPMAssertionTypeNoDisplaySleep, kIOPMAssertionLevelOn, reasonForActivity, &assertionID);

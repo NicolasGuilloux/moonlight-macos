@@ -396,7 +396,8 @@
 				MARKETING_VERSION = 1.1.0;
 				MTL_ENABLE_DEBUG_INFO = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.coofdylabs.MoonlightMac;
-				PRODUCT_NAME = Moonlight;
+				PRODUCT_MODULE_NAME = Moonlight;
+				PRODUCT_NAME = Moonshine;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "Limelight/Moonlight-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -447,7 +448,8 @@
 				MARKETING_VERSION = 1.1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.coofdylabs.MoonlightMac;
-				PRODUCT_NAME = Moonlight;
+				PRODUCT_MODULE_NAME = Moonlight;
+				PRODUCT_NAME = Moonshine;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_OBJC_BRIDGING_HEADER = "Limelight/Moonlight-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;

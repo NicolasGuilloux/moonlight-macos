@@ -142,7 +142,7 @@
 - (void)viewWillAppear {
     [super viewWillAppear];
 
-    self.parentViewController.title = self.host.name ?: @"Moonlight";
+    self.parentViewController.title = self.host.name ?: @"Moonshine";
 
     [self updateHostHeader];
     [self updateSystemApps];
@@ -525,7 +525,7 @@
         if (hosts.count == 0) {
             [self.launcherPanel showStatusWithSymbol:@"desktopcomputer"
                                                title:NSLocalizedString(@"Add a Host", @"Launcher status")
-                                             message:NSLocalizedString(@"Moonlight streams games from a PC running Sunshine or GeForce Experience on your network. If it isn't found automatically, add it by its IP address.", @"Launcher status")
+                                             message:NSLocalizedString(@"Moonshine streams games from a PC running Sunshine or GeForce Experience on your network. If it isn't found automatically, add it by its IP address.", @"Launcher status")
                                         primaryTitle:NSLocalizedString(@"Add Host…", @"Launcher status button")
                                              primary:^{ [weakSelf.hostsVC addHost]; }
                                       secondaryTitle:nil

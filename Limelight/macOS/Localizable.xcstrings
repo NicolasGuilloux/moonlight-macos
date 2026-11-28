@@ -1551,12 +1551,12 @@
         }
       }
     },
-    "Disconnect, and quit Moonlight" : {
+    "Disconnect, and quit Moonshine" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se déconnecter et quitter Moonlight"
+            "value" : "Se déconnecter et quitter Moonshine"
           }
         }
       }
@@ -2153,12 +2153,12 @@
         }
       }
     },
-    "Hide Moonlight, when not in full screen" : {
+    "Hide Moonshine, when not in full screen" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Masquer Moonlight, hors plein écran"
+            "value" : "Masquer Moonshine, hors plein écran"
           }
         }
       }
@@ -2263,12 +2263,12 @@
         }
       }
     },
-    "If Moonlight doesn't find your gaming PC automatically, enter its IP address." : {
+    "If Moonshine doesn't find your gaming PC automatically, enter its IP address." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si Moonlight ne trouve pas automatiquement votre PC de jeu, saisissez son adresse IP."
+            "value" : "Si Moonshine ne trouve pas automatiquement votre PC de jeu, saisissez son adresse IP."
           }
         }
       }
@@ -2393,12 +2393,12 @@
         }
       }
     },
-    "Installations started with Sunlight on the PC, while Moonlight is open" : {
+    "Installations started with Sunlight on the PC, while Moonshine is open" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installations lancées avec Sunlight sur le PC, quand Moonlight est ouvert"
+            "value" : "Installations lancées avec Sunlight sur le PC, quand Moonshine est ouvert"
           }
         }
       }
@@ -2783,12 +2783,12 @@
         }
       }
     },
-    "Moonlight streams games from a PC running Sunshine or GeForce Experience on your network. If it isn't found automatically, add it by its IP address." : {
+    "Moonshine streams games from a PC running Sunshine or GeForce Experience on your network. If it isn't found automatically, add it by its IP address." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Moonlight diffuse les jeux d'un PC de votre réseau équipé de Sunshine ou de GeForce Experience. S'il n'est pas trouvé automatiquement, ajoutez-le avec son adresse IP."
+            "value" : "Moonshine diffuse les jeux d'un PC de votre réseau équipé de Sunshine ou de GeForce Experience. S'il n'est pas trouvé automatiquement, ajoutez-le avec son adresse IP."
           }
         }
       }
@@ -3054,12 +3054,12 @@
         }
       }
     },
-    "No host found yet. Moonlight looks for hosts on your network; you can also add one by its address." : {
+    "No host found yet. Moonshine looks for hosts on your network; you can also add one by its address." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune machine trouvée pour l'instant. Moonlight les cherche sur votre réseau ; vous pouvez aussi en ajouter une par son adresse."
+            "value" : "Aucune machine trouvée pour l'instant. Moonshine les cherche sur votre réseau ; vous pouvez aussi en ajouter une par son adresse."
           }
         }
       }
@@ -3384,12 +3384,12 @@
         }
       }
     },
-    "Otherwise, Moonlight asks first" : {
+    "Otherwise, Moonshine asks first" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sinon, Moonlight demande avant"
+            "value" : "Sinon, Moonshine demande avant"
           }
         }
       }

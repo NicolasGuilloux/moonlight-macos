@@ -42,7 +42,7 @@ struct ShortcutsSettingsView: View {
                     Divider()
                     ShortcutRow(keys: ["⌘", "1"], action: "Resize the window to the stream's resolution")
                     Divider()
-                    ShortcutRow(keys: ["⌘", "H"], action: "Hide Moonlight, when not in full screen")
+                    ShortcutRow(keys: ["⌘", "H"], action: "Hide Moonshine, when not in full screen")
                     Divider()
                     ShortcutRow(keys: ["⌘", "`"], action: "Switch windows, when not in full screen")
                 }
@@ -56,7 +56,7 @@ struct ShortcutsSettingsView: View {
                     Divider()
                     ShortcutRow(keys: ["⌘", "W"], action: "Choose to disconnect or to quit the game")
                     Divider()
-                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "E"], action: "Disconnect, and quit Moonlight")
+                    ShortcutRow(keys: ["⌃", "⌥", "⇧", "E"], action: "Disconnect, and quit Moonshine")
 
                     FormCaption("The ⌃⌥⇧ shortcuts are the same as in Moonlight for Windows and Linux. Other keys and shortcuts are sent to the host. Release the mouse and keyboard with ⌃⌥ to use other Mac shortcuts.")
                 }

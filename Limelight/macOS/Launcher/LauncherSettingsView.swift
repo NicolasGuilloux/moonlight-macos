@@ -155,7 +155,7 @@ struct LauncherSettingsPanel: View {
 
     private var footer: String {
         let info = Bundle.main.infoDictionary
-        let name = info?["CFBundleName"] as? String ?? "Moonlight"
+        let name = info?["CFBundleName"] as? String ?? "Moonshine"
         let version = info?["CFBundleShortVersionString"] as? String ?? ""
         return String(localized: "\(name) \(version) · settings apply immediately")
     }
@@ -413,7 +413,7 @@ private struct GeneralSettings: View {
 
         SettingsGroup(title: String(localized: "Notifications")) {
             SettingsRow(title: String(localized: "When an installation finishes"),
-                        hint: String(localized: "Installations started with Sunlight on the PC, while Moonlight is open")) {
+                        hint: String(localized: "Installations started with Sunlight on the PC, while Moonshine is open")) {
                 LauncherSwitch(isOn: Binding(get: { notifyInstallFinished }, set: { newValue in
                     notifyInstallFinished = newValue
                     if newValue {
@@ -903,7 +903,7 @@ private struct LaunchSettings: View {
     var body: some View {
         SettingsGroup(title: String(localized: "Launching")) {
             SettingsRow(title: String(localized: "Quit the running game before starting another"),
-                        hint: String(localized: "Otherwise, Moonlight asks first")) {
+                        hint: String(localized: "Otherwise, Moonshine asks first")) {
                 LauncherSwitch(isOn: $quitRunningGame)
             }
             RowDivider()
