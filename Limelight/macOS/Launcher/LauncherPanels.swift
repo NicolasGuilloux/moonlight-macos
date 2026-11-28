@@ -236,7 +236,11 @@ private struct CurrentHostDetails: View {
         let installed = model.games.filter(\.isInstalled).count
         let available = model.games.count - installed
         let text = installed == 1 ? String(localized: "1 installed") : String(localized: "\(installed) installed")
-        return available > 0 ? String(localized: "\(text) · \(available) available") : text
+        switch available {
+        case 0: return text
+        case 1: return String(localized: "\(text) · 1 available")
+        default: return String(localized: "\(text) · \(available) available")
+        }
     }
 
     /// Each library folder and its free space.

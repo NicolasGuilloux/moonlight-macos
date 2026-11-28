@@ -251,6 +251,16 @@
         }
       }
     },
+    "%@ · 1 available" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 1 disponible"
+          }
+        }
+      }
+    },
     "%@/s" : {
       "localizations" : {
         "fr" : {
