@@ -227,6 +227,11 @@ final class SunlightClient {
         try await send("GET", "/v1/pair/\(Self.escape(pairID))")
     }
 
+    /// Withdraws a pending pairing request, so its PIN leaves the PC's list (feature `pair_cancel`).
+    func cancelPairing(_ pairID: String) async throws {
+        let _: Empty = try await send("DELETE", "/v1/pair/\(Self.escape(pairID))")
+    }
+
     /// Revokes this device's token on the server (newer servers; older ones answer 404 or 405).
     func unpair() async throws {
         let _: Empty = try await send("DELETE", "/v1/pair")
@@ -475,16 +480,23 @@ final class SunlightClient {
         guard let http = response as? HTTPURLResponse else {
             throw SunlightError.transport(String(localized: "No answer from Sunlight."))
         }
-        guard !(200..<300).contains(http.statusCode) else {
-            return
+        if let error = Self.error(status: http.statusCode, body: data) {
+            throw error
         }
-        if http.statusCode == 401 {
-            throw SunlightError.unauthorized
+    }
+
+    /// The error of an answer, with the code of its `{"error": {"code", "message"}}` body; nil for a success.
+    static func error(status: Int, body: Data) -> SunlightError? {
+        guard !(200..<300).contains(status) else {
+            return nil
         }
-        let detail = (try? SunlightJSON.decoder().decode(SunlightErrorBody.self, from: data))?.error
-        throw SunlightError.api(status: http.statusCode,
-                                code: detail?.code ?? "http_\(http.statusCode)",
-                                message: detail?.message ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
+        if status == 401 {
+            return .unauthorized
+        }
+        let detail = (try? SunlightJSON.decoder().decode(SunlightErrorBody.self, from: body))?.error
+        return .api(status: status,
+                    code: detail?.code ?? "http_\(status)",
+                    message: detail?.message ?? HTTPURLResponse.localizedString(forStatusCode: status))
     }
 }
 

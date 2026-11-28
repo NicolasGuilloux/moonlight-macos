@@ -142,8 +142,10 @@ final class SunlightEventStream {
         task = Task { [client, onEvent, onStatus] in
             var parser = SSEParser()
             var failures = 0
+            var lastImmediateRetry = Date.distantPast
             while !Task.isCancelled {
                 Self.report(.connecting, to: onStatus)
+                var closedByServer = false
                 do {
                     let bytes = try await client.openEvents(lastEventID: parser.lastEventID)
                     Self.report(.open, to: onStatus)
@@ -161,6 +163,7 @@ final class SunlightEventStream {
                             }
                         }
                     }
+                    closedByServer = true
                 } catch SunlightError.unauthorized {
                     Self.report(.unauthorized, to: onStatus)
                     return
@@ -168,6 +171,13 @@ final class SunlightEventStream {
                     if Task.isCancelled { break }
                 }
                 failures += 1
+                // The server ended an open stream, as it does when this device is revoked: reconnect at once,
+                // so a 401 unpairs without waiting. At most every 30 s, so a server that keeps closing streams
+                // gets the usual delay.
+                if closedByServer, Date().timeIntervalSince(lastImmediateRetry) > 30 {
+                    lastImmediateRetry = Date()
+                    continue
+                }
                 let base = Double(parser.retry ?? 3000) / 1000
                 let delay = min(30, base * pow(2, Double(max(0, failures - 1))))
                 Self.report(.waiting(retryIn: delay), to: onStatus)

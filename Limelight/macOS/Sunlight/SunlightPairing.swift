@@ -11,8 +11,12 @@ import Foundation
 
 struct SunlightPairing: Equatable {
     enum Failure: Equatable {
-        /// Not approved within the request's lifetime (5 minutes), or rejected on the PC.
+        /// Not approved within the request's lifetime (5 minutes), or its token not fetched in time.
         case expired
+        /// The PC's owner rejected the request.
+        case denied
+        /// The request is gone, and an older server doesn't say why: expired or rejected.
+        case gone
         /// Five requests are already waiting on the PC.
         case tooManyRequests
         /// The certificate changed between the first contact and the approval.
@@ -108,18 +112,26 @@ struct SunlightPairing: Equatable {
             phase = .approved(token: token, fingerprint: fingerprint, serverID: status.serverId)
         case "pending":
             break
-        default:
-            // "denied", "expired" or a status added later: the request is over.
+        case "denied":
+            phase = .failed(.denied)
+        case "expired":
             phase = .failed(.expired)
+        default:
+            // A status added later: the request is over.
+            phase = .failed(.gone)
         }
     }
 
     mutating func pollFailed(_ error: SunlightError) {
         guard case .waiting = phase else { return }
         switch error {
-        case .api(404, _, _):
-            // Unknown or expired: the request expired, or the owner rejected it.
-            phase = .failed(.expired)
+        case .api(404, let code, _):
+            // Newer servers say why the request is gone (feature `pair_denied`); older ones answer not_found.
+            switch code {
+            case "pair_denied": phase = .failed(.denied)
+            case "pair_expired": phase = .failed(.expired)
+            default: phase = .failed(.gone)
+            }
         case .certificateMismatch:
             phase = .failed(.certificateMismatch)
         default:
@@ -135,6 +147,14 @@ struct SunlightPairing: Equatable {
         if case .waiting(_, _, let expiresAt) = phase, now >= expiresAt {
             phase = .failed(.expired)
         }
+    }
+
+    /// The request to withdraw on the server (DELETE /v1/pair/{id}), when one is waiting.
+    var pendingPairID: String? {
+        if case .waiting(_, let pairID, _) = phase {
+            return pairID
+        }
+        return nil
     }
 
     mutating func cancel() {
@@ -154,6 +174,10 @@ extension SunlightPairing.Failure {
     var message: String {
         switch self {
         case .expired:
+            return String(localized: "The PIN expired before it was approved on the PC. Try again with a new PIN.")
+        case .denied:
+            return String(localized: "The pairing was refused on the PC.")
+        case .gone:
             return String(localized: "The PIN wasn't approved in time, or it was rejected on the PC.")
         case .tooManyRequests:
             return String(localized: "Too many devices are waiting to pair. Approve or reject them on the PC, then try again.")

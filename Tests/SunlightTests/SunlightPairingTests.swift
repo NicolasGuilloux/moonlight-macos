@@ -52,14 +52,71 @@ final class SunlightPairingTests: XCTestCase {
         XCTAssertEqual(pairing.phase, .failed(.expired))
     }
 
-    func testRejectedOrExpiredOnServer() {
+    func testRejectedOrExpiredOnOlderServer() {
+        // Before `pair_denied`, a 404 doesn't say why the request is gone.
         var notFound = waitingPairing()
         notFound.pollFailed(.api(status: 404, code: "not_found", message: "unknown or expired pairing request"))
-        XCTAssertEqual(notFound.phase, .failed(.expired))
+        XCTAssertEqual(notFound.phase, .failed(.gone))
 
         var denied = waitingPairing()
         denied.statusReceived(SunlightPairStatus(status: "denied"))
-        XCTAssertEqual(denied.phase, .failed(.expired))
+        XCTAssertEqual(denied.phase, .failed(.denied))
+
+        var expired = waitingPairing()
+        expired.statusReceived(SunlightPairStatus(status: "expired"))
+        XCTAssertEqual(expired.phase, .failed(.expired))
+
+        var future = waitingPairing()
+        future.statusReceived(SunlightPairStatus(status: "teleported"))
+        XCTAssertEqual(future.phase, .failed(.gone))
+    }
+
+    func testErrorCodesSayWhyTheRequestIsGone() throws {
+        func error(_ code: String) -> SunlightError {
+            SunlightClient.error(status: 404, body: Data(#"{"error": {"code": "\#(code)", "message": "m"}}"#.utf8))!
+        }
+        XCTAssertEqual(error("pair_denied"), .api(status: 404, code: "pair_denied", message: "m"))
+
+        var denied = waitingPairing()
+        denied.pollFailed(error("pair_denied"))
+        XCTAssertEqual(denied.phase, .failed(.denied))
+
+        var expired = waitingPairing()
+        expired.pollFailed(error("pair_expired"))
+        XCTAssertEqual(expired.phase, .failed(.expired))
+
+        var unknown = waitingPairing()
+        unknown.pollFailed(error("pair_not_found"))
+        XCTAssertEqual(unknown.phase, .failed(.gone))
+
+        // Each reason has its own message.
+        let messages = Set([SunlightPairing.Failure.denied, .expired, .gone].map(\.message))
+        XCTAssertEqual(messages.count, 3)
+    }
+
+    func testErrorMapping() {
+        XCTAssertNil(SunlightClient.error(status: 204, body: Data()))
+        XCTAssertEqual(SunlightClient.error(status: 401, body: Data()), .unauthorized)
+        // A body that isn't Sunlight's keeps the status.
+        XCTAssertEqual(SunlightClient.error(status: 405, body: Data("Method Not Allowed".utf8))?.code, "http_405")
+    }
+
+    func testCancelWithdrawsOnlyAWaitingRequest() {
+        var requesting = SunlightPairing()
+        requesting.start(pin: "1234")
+        XCTAssertNil(requesting.pendingPairID)
+
+        var waiting = waitingPairing()
+        XCTAssertEqual(waiting.pendingPairID, "p1")
+        waiting.cancel()
+        XCTAssertEqual(waiting.phase, .cancelled)
+        XCTAssertNil(waiting.pendingPairID)
+
+        var approved = waitingPairing()
+        approved.statusReceived(SunlightPairStatus(status: "approved", token: "t"))
+        XCTAssertNil(approved.pendingPairID)
+        approved.cancel()
+        XCTAssertEqual(approved.phase, .approved(token: "t", fingerprint: "aa", serverID: nil))
     }
 
     func testTransientPollErrorsAreTolerated() {

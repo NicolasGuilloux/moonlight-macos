@@ -108,6 +108,10 @@ final class SunlightCompanion: ObservableObject {
     private var discoveryObserver: AnyCancellable?
     private var stream: SunlightEventStream?
     private var pairingTask: Task<Void, Never>?
+    /// The client of the pairing in progress, to withdraw its request.
+    private var pairingClient: SunlightClient?
+    /// `features` of the server being paired, read before the Mac has a token.
+    private var pairingFeatures: [String] = []
     private var connectTask: Task<Void, Never>?
     private var libraryRefresh: DispatchWorkItem?
     private var retryTimer: Timer?
@@ -200,6 +204,8 @@ final class SunlightCompanion: ObservableObject {
             matchAdvertisement()
             return
         }
+        // Leaving a host withdraws a PIN still waiting on its PC.
+        cancelPairing()
         disconnect()
         generation += 1
         self.host = host
@@ -411,11 +417,15 @@ final class SunlightCompanion: ObservableObject {
         }
         let pin = SunlightPairing.makePIN()
         pairing.start(pin: pin)
+        pairingClient = client
         let generation = generation
         let isManual = record?.isManual == true
         pairingTask = Task { [weak self] in
             do {
                 let info = try await client.info()
+                await MainActor.run { [weak self] in
+                    self?.pairingFeatures = info.features ?? []
+                }
                 let start = try await client.startPairing(name: Self.deviceName, pin: pin)
                 let presented = client.trust.presentedFingerprint
                 await self?.updatePairing(generation) { $0.requestAccepted(start, presentedFingerprint: presented) }
@@ -447,9 +457,17 @@ final class SunlightCompanion: ObservableObject {
         }
     }
 
+    /// Stops waiting for approval, and withdraws the PIN on the PC when the server can.
     func cancelPairing() {
         pairingTask?.cancel()
         pairingTask = nil
+        if let pairID = pairing.pendingPairID, let client = pairingClient, pairingFeatures.contains("pair_cancel") {
+            Task {
+                // 404 pair_not_found: already settled. Older servers without the endpoint answer 404 or 405.
+                try? await client.cancelPairing(pairID)
+            }
+        }
+        pairingClient = nil
         pairing.cancel()
     }
 

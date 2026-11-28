@@ -4846,6 +4846,16 @@
         }
       }
     },
+    "The PIN expired before it was approved on the PC. Try again with a new PIN." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le code a expiré avant d'être approuvé sur le PC. Réessayez avec un nouveau code."
+          }
+        }
+      }
+    },
     "The PIN wasn't approved in time, or it was rejected on the PC." : {
       "localizations" : {
         "fr" : {
@@ -4912,6 +4922,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le lanceur affiche la jaquette, l'image de fond, le logo et l'année de sortie de chaque jeu depuis SteamGridDB. Les jeux sont recherchés par nom, sans les suffixes de plateforme comme « (Switch) » ; modifiez la correspondance avec Personnaliser… dans le menu d'un jeu. Sans clé, le lanceur utilise les jaquettes de l'hôte."
+          }
+        }
+      }
+    },
+    "The pairing was refused on the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jumelage a été refusé sur le PC."
           }
         }
       }
