@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%1$@ was closed on %2$@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ a été fermé sur %2$@"
+          }
+        }
+      }
+    },
+    "%@ %@ · settings apply immediately" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ %2$@ · réglages appliqués immédiatement"
+          }
+        }
+      }
+    },
     "%@ (%lld×%lld)" : {
       "localizations" : {
         "fr" : {
@@ -51,6 +71,16 @@
         }
       }
     },
+    "%@ is hidden. Show hidden games in the launcher's Settings › Library." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est masqué. Affichez les jeux masqués dans Réglages › Bibliothèque."
+          }
+        }
+      }
+    },
     "%@ is offline. Do you want to try to wake it?" : {
       "localizations" : {
         "fr" : {
@@ -61,12 +91,32 @@
         }
       }
     },
+    "%@ is running on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ est lancé sur %2$@"
+          }
+        }
+      }
+    },
     "%@ is running. Click to resume, or right-click to quit." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ est en cours. Cliquez pour reprendre, ou faites un clic droit pour quitter."
+          }
+        }
+      }
+    },
+    "%@ is still running." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est toujours en cours."
           }
         }
       }
@@ -91,6 +141,16 @@
         }
       }
     },
+    "%@ used" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ utilisés"
+          }
+        }
+      }
+    },
     "%lld FPS" : {
       "localizations" : {
         "fr" : {
@@ -101,12 +161,62 @@
         }
       }
     },
+    "%lld games · ready to play" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld jeux · prêts à lancer"
+          }
+        }
+      }
+    },
+    "%lld installed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld installés"
+          }
+        }
+      }
+    },
     "%lld sessions" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld sessions"
+          }
+        }
+      }
+    },
+    "0 = unlimited" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0 = illimité"
+          }
+        }
+      }
+    },
+    "1 game · ready to play" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 jeu · prêt à lancer"
+          }
+        }
+      }
+    },
+    "1 installed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 installé"
           }
         }
       }
@@ -127,6 +237,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clé API"
+          }
+        }
+      }
+    },
+    "API key" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clé API"
+          }
+        }
+      }
+    },
+    "About the Game" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À propos du jeu"
           }
         }
       }
@@ -181,6 +311,16 @@
         }
       }
     },
+    "Add a Machine…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une machine…"
+          }
+        }
+      }
+    },
     "Add a SteamGridDB API key in Settings › Library to choose artwork." : {
       "localizations" : {
         "fr" : {
@@ -201,12 +341,52 @@
         }
       }
     },
+    "Add a SteamGridDB API key in the launcher's Settings › Artwork to show game artwork." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez une clé API SteamGridDB dans Réglages › Artworks pour afficher les artworks des jeux."
+          }
+        }
+      }
+    },
+    "Add a machine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une machine"
+          }
+        }
+      }
+    },
     "Add games to the host's app list to see them here." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajoutez des jeux à la liste d'apps de l'hôte pour les voir ici."
+          }
+        }
+      }
+    },
+    "Add…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter…"
+          }
+        }
+      }
+    },
+    "All" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous"
           }
         }
       }
@@ -221,12 +401,32 @@
         }
       }
     },
+    "Alternate" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alternatif"
+          }
+        }
+      }
+    },
     "App" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "App"
+          }
+        }
+      }
+    },
+    "Applies the next time the app opens" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S'applique à la prochaine ouverture de l'app"
           }
         }
       }
@@ -251,6 +451,16 @@
         }
       }
     },
+    "Artwork" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artworks"
+          }
+        }
+      }
+    },
     "Artwork Cache" : {
       "localizations" : {
         "fr" : {
@@ -261,12 +471,42 @@
         }
       }
     },
+    "Artwork cache" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache des artworks"
+          }
+        }
+      }
+    },
     "Artwork is downloaded once and kept on this Mac." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les illustrations sont téléchargées une fois et conservées sur ce Mac."
+          }
+        }
+      }
+    },
+    "Artwork · SteamGridDB" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artwork · SteamGridDB"
+          }
+        }
+      }
+    },
+    "Asleep or Offline" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En veille ou hors ligne"
           }
         }
       }
@@ -321,6 +561,46 @@
         }
       }
     },
+    "Available" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disponibles"
+          }
+        }
+      }
+    },
+    "Available to Install" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disponibles à l'installation"
+          }
+        }
+      }
+    },
+    "A–Z" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A–Z"
+          }
+        }
+      }
+    },
+    "Back to the library (Esc)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revenir à la bibliothèque (Échap)"
+          }
+        }
+      }
+    },
     "Background" : {
       "localizations" : {
         "fr" : {
@@ -371,12 +651,32 @@
         }
       }
     },
+    "Bring the game to the front on the machine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre le jeu au premier plan sur la machine"
+          }
+        }
+      }
+    },
     "Buttons" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Boutons"
+          }
+        }
+      }
+    },
+    "Cache" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache"
           }
         }
       }
@@ -461,6 +761,16 @@
         }
       }
     },
+    "Clear" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vider"
+          }
+        }
+      }
+    },
     "Clear Cache" : {
       "localizations" : {
         "fr" : {
@@ -491,6 +801,26 @@
         }
       }
     },
+    "Coming Soon" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bientôt"
+          }
+        }
+      }
+    },
+    "Coming soon" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bientôt disponible"
+          }
+        }
+      }
+    },
     "Connected" : {
       "localizations" : {
         "fr" : {
@@ -501,12 +831,42 @@
         }
       }
     },
+    "Connecting to %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion à %@"
+          }
+        }
+      }
+    },
+    "Connecting to %@ (%@)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion à %1$@ (%2$@)"
+          }
+        }
+      }
+    },
     "Connecting…" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connexion…"
+          }
+        }
+      }
+    },
+    "Connection" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion"
           }
         }
       }
@@ -541,6 +901,26 @@
         }
       }
     },
+    "Cover style" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Style des jaquettes"
+          }
+        }
+      }
+    },
+    "Covers, heroes and logos from SteamGridDB" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaquettes, héros et logos fournis par SteamGridDB"
+          }
+        }
+      }
+    },
     "Custom Artwork Dimensions" : {
       "localizations" : {
         "fr" : {
@@ -571,6 +951,16 @@
         }
       }
     },
+    "Default" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par défaut"
+          }
+        }
+      }
+    },
     "Default, adapted to this screen." : {
       "localizations" : {
         "fr" : {
@@ -587,6 +977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bureau"
+          }
+        }
+      }
+    },
+    "Developer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Développeur"
           }
         }
       }
@@ -621,6 +1021,36 @@
         }
       }
     },
+    "Disk Space" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espace disque"
+          }
+        }
+      }
+    },
+    "Display" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affichage"
+          }
+        }
+      }
+    },
+    "Do you want to quit %1$@ and start %2$@?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voulez-vous fermer %1$@ et lancer %2$@ ?"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "fr" : {
@@ -631,12 +1061,42 @@
         }
       }
     },
+    "Download speed limit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limite de débit"
+          }
+        }
+      }
+    },
+    "Downloads" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargements"
+          }
+        }
+      }
+    },
     "Drivers" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pilotes"
+          }
+        }
+      }
+    },
+    "Edit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier"
           }
         }
       }
@@ -701,6 +1161,66 @@
         }
       }
     },
+    "Every 15 minutes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les 15 min"
+          }
+        }
+      }
+    },
+    "Every 5 minutes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les 5 min"
+          }
+        }
+      }
+    },
+    "Every minute" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les minutes"
+          }
+        }
+      }
+    },
+    "Failed to quit app" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de fermer le jeu"
+          }
+        }
+      }
+    },
+    "Filters" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtres"
+          }
+        }
+      }
+    },
+    "For the service that will install games on the host" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour le service qui installera les jeux sur la machine"
+          }
+        }
+      }
+    },
     "Forget Screen" : {
       "localizations" : {
         "fr" : {
@@ -731,12 +1251,72 @@
         }
       }
     },
+    "Free, from your SteamGridDB profile" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gratuite, depuis votre profil SteamGridDB"
+          }
+        }
+      }
+    },
     "Full screen covers the notch area at this resolution." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le plein écran couvre la zone de l'encoche à cette résolution."
+          }
+        }
+      }
+    },
+    "Game Modes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modes de jeu"
+          }
+        }
+      }
+    },
+    "Game list not loaded yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste des jeux pas encore chargée"
+          }
+        }
+      }
+    },
+    "Game list updated %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste synchronisée %@"
+          }
+        }
+      }
+    },
+    "Game list updated just now" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste synchronisée à l'instant"
+          }
+        }
+      }
+    },
+    "Games" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeux"
           }
         }
       }
@@ -754,12 +1334,42 @@
         }
       }
     },
+    "Genre" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genre"
+          }
+        }
+      }
+    },
     "Get a Key…" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Obtenir une clé…"
+          }
+        }
+      }
+    },
+    "Get a key" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obtenir une clé"
+          }
+        }
+      }
+    },
+    "Give up launching after" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandonner le lancement après"
           }
         }
       }
@@ -779,6 +1389,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les flux HDR utilisent le H.265."
+          }
+        }
+      }
+    },
+    "Heavier to load" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus lourd à charger"
+          }
+        }
+      }
+    },
+    "Hero, Logo and Cover · SteamGridDB" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Héros, logo et jaquette · SteamGridDB"
           }
         }
       }
@@ -803,6 +1433,46 @@
         }
       }
     },
+    "Hide a game from its menu; hidden games are shown dimmed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquez un jeu depuis son menu ; les jeux masqués apparaissent estompés"
+          }
+        }
+      }
+    },
+    "Hide humorous artwork" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer les artworks humoristiques"
+          }
+        }
+      }
+    },
+    "Hide sensitive content" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer le contenu sensible"
+          }
+        }
+      }
+    },
+    "Host" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hôte"
+          }
+        }
+      }
+    },
     "Host Artwork" : {
       "localizations" : {
         "fr" : {
@@ -819,6 +1489,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jaquette de l'hôte"
+          }
+        }
+      }
+    },
+    "Host agent port" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Port de l'agent sur la machine"
           }
         }
       }
@@ -853,12 +1533,102 @@
         }
       }
     },
+    "If this app was started by another device, you'll need to quit from that device." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si le jeu a été lancé depuis un autre appareil, fermez-le depuis cet appareil."
+          }
+        }
+      }
+    },
+    "Information" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Informations"
+          }
+        }
+      }
+    },
     "Input" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Commandes"
+          }
+        }
+      }
+    },
+    "Install" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installer"
+          }
+        }
+      }
+    },
+    "Installation" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installation"
+          }
+        }
+      }
+    },
+    "Installation folder" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier d'installation"
+          }
+        }
+      }
+    },
+    "Installed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installés"
+          }
+        }
+      }
+    },
+    "Installed.state" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installé"
+          }
+        }
+      }
+    },
+    "Installing games from %@'s library, in the background, will come in a future version." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'installation en arrière-plan des jeux de la bibliothèque de %@ arrivera dans une prochaine version."
+          }
+        }
+      }
+    },
+    "Interface language" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langue de l'interface"
           }
         }
       }
@@ -883,6 +1653,26 @@
         }
       }
     },
+    "Language" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langue"
+          }
+        }
+      }
+    },
+    "Last Session" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dernière session"
+          }
+        }
+      }
+    },
     "Last played %@" : {
       "localizations" : {
         "fr" : {
@@ -899,6 +1689,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vu pour la dernière fois le %@"
+          }
+        }
+      }
+    },
+    "Last session: %@ · %@ played" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dernière session : %1$@ · %2$@ de jeu"
+          }
+        }
+      }
+    },
+    "Launching" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancement"
+          }
+        }
+      }
+    },
+    "Launching on %@ · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancement sur %1$@ · %2$@"
           }
         }
       }
@@ -933,12 +1753,32 @@
         }
       }
     },
+    "Location" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emplacement"
+          }
+        }
+      }
+    },
     "Logo" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logo"
+          }
+        }
+      }
+    },
+    "Longest wait for waking up" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attente maximale au réveil"
           }
         }
       }
@@ -953,12 +1793,72 @@
         }
       }
     },
+    "MAC address unknown" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse MAC inconnue"
+          }
+        }
+      }
+    },
+    "Machines" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Machines"
+          }
+        }
+      }
+    },
+    "Machines on the local network are found automatically; add others by address" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les machines du réseau local sont trouvées automatiquement ; ajoutez les autres par leur adresse"
+          }
+        }
+      }
+    },
     "Main Screen" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Écran principal"
+          }
+        }
+      }
+    },
+    "Make Default" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Définir par défaut"
+          }
+        }
+      }
+    },
+    "Manually" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuellement"
+          }
+        }
+      }
+    },
+    "Minimal" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimal"
           }
         }
       }
@@ -979,6 +1879,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus"
+          }
+        }
+      }
+    },
+    "More actions for %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus d'actions pour %@"
           }
         }
       }
@@ -1033,12 +1943,42 @@
         }
       }
     },
+    "Needs macOS 13 or later" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nécessite macOS 13 ou ultérieur"
+          }
+        }
+      }
+    },
     "Network" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réseau"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamais"
+          }
+        }
+      }
+    },
+    "Never played from this Mac" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamais lancé depuis ce Mac"
           }
         }
       }
@@ -1063,6 +2003,16 @@
         }
       }
     },
+    "No game matches on %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun jeu ne correspond sur %@."
+          }
+        }
+      }
+    },
     "No game matches your search." : {
       "localizations" : {
         "fr" : {
@@ -1079,6 +2029,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun jeu trouvé."
+          }
+        }
+      }
+    },
+    "No host found yet. Moonlight looks for hosts on your network; you can also add one by its address." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune machine trouvée pour l'instant. Moonlight les cherche sur votre réseau ; vous pouvez aussi en ajouter une par son adresse."
           }
         }
       }
@@ -1173,6 +2133,36 @@
         }
       }
     },
+    "Notifications" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactivé"
+          }
+        }
+      }
+    },
+    "Official" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Officiel"
+          }
+        }
+      }
+    },
     "Offline" : {
       "localizations" : {
         "fr" : {
@@ -1183,12 +2173,32 @@
         }
       }
     },
+    "On" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activé"
+          }
+        }
+      }
+    },
     "On the Go" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "En déplacement"
+          }
+        }
+      }
+    },
+    "On the selected machine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur la machine sélectionnée"
           }
         }
       }
@@ -1213,6 +2223,36 @@
         }
       }
     },
+    "Open SteamGridDB…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir SteamGridDB…"
+          }
+        }
+      }
+    },
+    "Open at login" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir à l'ouverture de session"
+          }
+        }
+      }
+    },
+    "Open…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir…"
+          }
+        }
+      }
+    },
     "Optimize Game Settings" : {
       "localizations" : {
         "fr" : {
@@ -1229,6 +2269,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les autres touches et raccourcis sont envoyés à l'hôte. Libérez la souris et le clavier avec ⌃⌥ pour utiliser les autres raccourcis du Mac."
+          }
+        }
+      }
+    },
+    "Otherwise, Moonlight asks first" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinon, Moonlight demande avant"
           }
         }
       }
@@ -1293,6 +2343,16 @@
         }
       }
     },
+    "Pin" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Épingler"
+          }
+        }
+      }
+    },
     "Pin Game" : {
       "localizations" : {
         "fr" : {
@@ -1323,6 +2383,16 @@
         }
       }
     },
+    "Platform" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plateforme"
+          }
+        }
+      }
+    },
     "Play" : {
       "localizations" : {
         "fr" : {
@@ -1343,12 +2413,42 @@
         }
       }
     },
+    "Play Time" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps de jeu"
+          }
+        }
+      }
+    },
+    "Prefer animated artwork" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préférer les artworks animés"
+          }
+        }
+      }
+    },
     "Presets" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Préréglages"
+          }
+        }
+      }
+    },
+    "Quick access to recent games and installations" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accès rapide aux jeux récents et aux installations"
           }
         }
       }
@@ -1383,12 +2483,62 @@
         }
       }
     },
+    "Quit and Start" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer et lancer"
+          }
+        }
+      }
+    },
     "Quit the game on the host" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitter le jeu sur l'hôte"
+          }
+        }
+      }
+    },
+    "Quit the running game before starting another" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer le jeu en cours avant d'en lancer un autre"
+          }
+        }
+      }
+    },
+    "Ready" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prêt"
+          }
+        }
+      }
+    },
+    "Recent" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Récents"
+          }
+        }
+      }
+    },
+    "Refresh" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualiser"
           }
         }
       }
@@ -1403,12 +2553,82 @@
         }
       }
     },
+    "Refresh the game list" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualiser la liste des jeux"
+          }
+        }
+      }
+    },
+    "Refreshing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation"
+          }
+        }
+      }
+    },
+    "Refreshing and showing the games" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation et affichage des jeux"
+          }
+        }
+      }
+    },
+    "Release" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sortie"
+          }
+        }
+      }
+    },
     "Release the mouse and keyboard" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Libérer la souris et le clavier"
+          }
+        }
+      }
+    },
+    "Released in %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorti en %@"
+          }
+        }
+      }
+    },
+    "Reload Artwork" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rafraîchir les artworks"
+          }
+        }
+      }
+    },
+    "Reloading the artwork of %@ from SteamGridDB" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artworks de %@ rechargés depuis SteamGridDB"
           }
         }
       }
@@ -1439,6 +2659,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer « %@ » ?"
+          }
+        }
+      }
+    },
+    "Remove…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer…"
+          }
+        }
+      }
+    },
+    "Rename… (Coming Soon)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renommer… (bientôt)"
           }
         }
       }
@@ -1479,6 +2719,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Résolution"
+          }
+        }
+      }
+    },
+    "Resolution, frame rate, bitrate, screens, controllers and shortcuts" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résolution, fréquence, débit, écrans, manettes et raccourcis"
           }
         }
       }
@@ -1533,12 +2783,42 @@
         }
       }
     },
+    "Running on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En cours sur %@"
+          }
+        }
+      }
+    },
+    "Same as the System" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comme le système"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrer"
+          }
+        }
+      }
+    },
+    "Saved Machines" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Machines enregistrées"
           }
         }
       }
@@ -1603,6 +2883,66 @@
         }
       }
     },
+    "Search for a Game" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher un jeu"
+          }
+        }
+      }
+    },
+    "Search for a game on %@…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher un jeu sur %@…"
+          }
+        }
+      }
+    },
+    "See Details" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir la fiche"
+          }
+        }
+      }
+    },
+    "See Game Details" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir la fiche du jeu"
+          }
+        }
+      }
+    },
+    "Selected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionnée"
+          }
+        }
+      }
+    },
+    "Sends a Wake-on-LAN packet when you play on a sleeping machine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoie un paquet Wake-on-LAN si elle est en veille"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "fr" : {
@@ -1653,12 +2993,62 @@
         }
       }
     },
+    "Show Its Games" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher ses jeux"
+          }
+        }
+      }
+    },
+    "Show games available to install" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les jeux disponibles à l'installation"
+          }
+        }
+      }
+    },
+    "Show hidden games" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les jeux masqués"
+          }
+        }
+      }
+    },
+    "Show the icon in the menu bar" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher l'icône dans la barre des menus"
+          }
+        }
+      }
+    },
     "Shown on the shelf and, without a logo, in the launcher. Leave empty to use the host's name." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Affiché sous la jaquette et, sans logo, dans le lanceur. Laissez vide pour utiliser le nom de l'hôte."
+          }
+        }
+      }
+    },
+    "Simultaneous installations" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installations simultanées"
           }
         }
       }
@@ -1673,6 +3063,16 @@
         }
       }
     },
+    "Size" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taille"
+          }
+        }
+      }
+    },
     "Size on Disk" : {
       "localizations" : {
         "fr" : {
@@ -1683,12 +3083,52 @@
         }
       }
     },
+    "Sort games" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trier les jeux"
+          }
+        }
+      }
+    },
     "Start streaming this game" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lancer la diffusion de ce jeu"
+          }
+        }
+      }
+    },
+    "Starting %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrage de %@"
+          }
+        }
+      }
+    },
+    "Startup" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrage"
+          }
+        }
+      }
+    },
+    "Startup, notifications and language" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrage, notifications et langue"
           }
         }
       }
@@ -1716,12 +3156,82 @@
         }
       }
     },
+    "SteamGridDB accepted this key" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clé SteamGridDB valide"
+          }
+        }
+      }
+    },
     "SteamGridDB refused this key" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SteamGridDB a refusé cette clé"
+          }
+        }
+      }
+    },
+    "SteamGridDB, chosen" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SteamGridDB, choisis"
+          }
+        }
+      }
+    },
+    "Stop" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter"
+          }
+        }
+      }
+    },
+    "Stop the Game" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter le jeu"
+          }
+        }
+      }
+    },
+    "Stores" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Magasins"
+          }
+        }
+      }
+    },
+    "Streaming" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming"
+          }
+        }
+      }
+    },
+    "Streaming settings" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages du streaming"
           }
         }
       }
@@ -1766,6 +3276,36 @@
         }
       }
     },
+    "Test" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tester"
+          }
+        }
+      }
+    },
+    "The computers that run your games" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les ordinateurs qui lancent vos jeux"
+          }
+        }
+      }
+    },
+    "The game's description, genres and developer will appear here in a future version." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La description du jeu, ses genres et son développeur apparaîtront ici dans une prochaine version."
+          }
+        }
+      }
+    },
     "The host's box art" : {
       "localizations" : {
         "fr" : {
@@ -1786,12 +3326,42 @@
         }
       }
     },
+    "The stream opens in its own window." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le flux s'ouvre dans sa propre fenêtre."
+          }
+        }
+      }
+    },
     "Try Again" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réessayer"
+          }
+        }
+      }
+    },
+    "Uninstall from %@… (Coming Soon)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désinstaller de %@… (bientôt)"
+          }
+        }
+      }
+    },
+    "Unlimited" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Illimité"
           }
         }
       }
@@ -1812,6 +3382,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ne plus épingler le jeu"
+          }
+        }
+      }
+    },
+    "Update games automatically" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre à jour les jeux automatiquement"
+          }
+        }
+      }
+    },
+    "Updates" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mises à jour"
           }
         }
       }
@@ -1876,6 +3466,16 @@
         }
       }
     },
+    "Waiting for the game's picture" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de l'image du jeu"
+          }
+        }
+      }
+    },
     "Wake" : {
       "localizations" : {
         "fr" : {
@@ -1892,6 +3492,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réveiller l'hôte"
+          }
+        }
+      }
+    },
+    "Wake the machine automatically" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réveiller la machine automatiquement"
+          }
+        }
+      }
+    },
+    "Wake-on-LAN" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réveil réseau"
+          }
+        }
+      }
+    },
+    "Wake-on-LAN packet sent to %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paquet Wake-on-LAN envoyé à %@"
+          }
+        }
+      }
+    },
+    "What happens when you click Play" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comportement quand vous cliquez sur Jouer"
+          }
+        }
+      }
+    },
+    "When a game starts on the host" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeu lancé sur la machine"
+          }
+        }
+      }
+    },
+    "When an installation finishes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fin d'une installation"
+          }
+        }
+      }
+    },
+    "When no game is running" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand aucun jeu ne tourne"
+          }
+        }
+      }
+    },
+    "Where and how games are installed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où et comment les jeux sont installés"
           }
         }
       }
@@ -1916,12 +3596,52 @@
         }
       }
     },
+    "Without a key, the launcher shows the host's box art" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans clé, le lanceur affiche les jaquettes de l'hôte"
+          }
+        }
+      }
+    },
     "You'll need to pair with it again to stream from it." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vous devrez le jumeler à nouveau pour diffuser depuis cet hôte."
+          }
+        }
+      }
+    },
+    "less than a minute" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "moins d'une minute"
+          }
+        }
+      }
+    },
+    "started %@ ago" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lancé depuis %@"
+          }
+        }
+      }
+    },
+    "the host" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "l'hôte"
           }
         }
       }

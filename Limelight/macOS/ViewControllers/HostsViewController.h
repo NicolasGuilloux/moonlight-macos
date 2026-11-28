@@ -29,6 +29,10 @@
 + (NSString *)statusForHost:(TemporaryHost *)host;
 
 - (void)addHost;
+/// Shows the host's games, pairs it, or offers to wake it, after the user picked it.
+- (void)openHost:(TemporaryHost *)host;
+/// Asks before removing the host.
+- (void)confirmRemoveHost:(TemporaryHost *)host;
 - (void)pairHost:(TemporaryHost *)host;
 - (void)wakeHost:(TemporaryHost *)host;
 

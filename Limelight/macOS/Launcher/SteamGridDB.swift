@@ -296,6 +296,20 @@ enum SteamGridDBError: LocalizedError {
     }
 }
 
+/// Which artwork SteamGridDB may return. Both are hidden unless the user allows them in the launcher's settings.
+enum SteamGridDBFilters {
+    static let showsSensitiveKey = "steamGridDBShowsSensitive"
+    static let showsHumorKey = "steamGridDBShowsHumor"
+
+    static var hidesSensitive: Bool {
+        !UserDefaults.standard.bool(forKey: showsSensitiveKey)
+    }
+
+    static var hidesHumor: Bool {
+        !UserDefaults.standard.bool(forKey: showsHumorKey)
+    }
+}
+
 enum SteamGridDBArtKind: String, CaseIterable {
     case grid, hero, logo
 }
@@ -474,6 +488,35 @@ actor SteamGridDBService {
         try? FileManager.default.removeItem(at: cacheDirectory)
         matches = [:]
         artRecords = [:]
+        Task { @MainActor in
+            NotificationCenter.default.post(name: .steamGridDBArtworkDidChange, object: nil)
+        }
+    }
+
+    /// Looks the game up again and downloads its automatic artwork again. Images chosen by hand stay.
+    func refresh(_ title: GameTitle) {
+        loadIfNeeded()
+        var gameIds = Set<Int>()
+        if let id = matches[title.matchKey]?.game?.id {
+            gameIds.insert(id)
+        }
+        if let id = Self.override(for: title), id > 0 {
+            gameIds.insert(id)
+            matches["#\(id)"] = nil
+        }
+        matches[title.matchKey] = nil
+        saveMatches()
+
+        let directory = cacheDirectory.appendingPathComponent("images", isDirectory: true)
+        for id in gameIds {
+            artRecords[id] = nil
+            for kind in SteamGridDBArtKind.allCases {
+                for ext in ["png", "jpg", "webp"] {
+                    try? FileManager.default.removeItem(at: directory.appendingPathComponent("\(id)-\(kind.rawValue).\(ext)"))
+                }
+            }
+        }
+        saveArtRecords()
         Task { @MainActor in
             NotificationCenter.default.post(name: .steamGridDBArtworkDidChange, object: nil)
         }
@@ -667,8 +710,8 @@ actor SteamGridDBService {
     private func imageList(for gameId: Int, kind: SteamGridDBArtKind) async throws -> [SteamGridDBImage] {
         let filters = [
             URLQueryItem(name: "types", value: "static"),
-            URLQueryItem(name: "nsfw", value: "false"),
-            URLQueryItem(name: "humor", value: "false"),
+            URLQueryItem(name: "nsfw", value: SteamGridDBFilters.hidesSensitive ? "false" : "any"),
+            URLQueryItem(name: "humor", value: SteamGridDBFilters.hidesHumor ? "false" : "any"),
         ]
         switch kind {
         case .grid:

@@ -40,6 +40,11 @@ final class GameActivityStore {
         activities[Self.key(for: app)]
     }
 
+    /// When the stream of the app started from this Mac, while it runs.
+    func sessionStart(for app: TemporaryApp) -> Date? {
+        sessionStarts[Self.key(for: app)]
+    }
+
     func streamDidStart(for app: TemporaryApp) {
         sessionStarts[Self.key(for: app)] = Date()
     }

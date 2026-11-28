@@ -525,7 +525,11 @@
 
 - (void)stageStarting:(const char *)stageName {
     dispatch_async(dispatch_get_main_queue(), ^{
-        NSString *lowerCase = [NSString stringWithFormat:@"%s in progress...", stageName];
+        NSString *stage = [NSString stringWithUTF8String:stageName];
+        if ([self.delegate respondsToSelector:@selector(streamStageDidStart:)]) {
+            [self.delegate streamStageDidStart:stage];
+        }
+        NSString *lowerCase = [NSString stringWithFormat:@"%@ in progress...", stage];
         NSString *titleCase = [[[lowerCase substringToIndex:1] uppercaseString] stringByAppendingString:[lowerCase substringFromIndex:1]];
         self.streamView.statusText = titleCase;
     });
@@ -537,6 +541,9 @@
 - (void)connectionStarted {
     dispatch_async(dispatch_get_main_queue(), ^{
         self.streamView.statusText = nil;
+        if ([self.delegate respondsToSelector:@selector(streamDidConnect)]) {
+            [self.delegate streamDidConnect];
+        }
         
         if ([SettingsClass autoFullscreenFor:self.app.host.uuid]) {
             if (![self isWindowFullscreen]) {

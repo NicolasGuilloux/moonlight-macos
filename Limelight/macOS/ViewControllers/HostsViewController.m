@@ -133,9 +133,15 @@ static NSString *const RecentHostsKey = @"recentHostUUIDs";
     }
 }
 
-/// The most recently shown paired host, online if required, falling back to other paired hosts by name.
+/// The default host chosen in the launcher's settings, then the most recently shown paired host, online if required,
+/// falling back to other paired hosts by name.
 - (TemporaryHost *)preferredHostRequiringOnline:(BOOL)requireOnline {
-    NSArray<NSString *> *recent = [[NSUserDefaults standardUserDefaults] stringArrayForKey:RecentHostsKey] ?: @[];
+    NSMutableArray<NSString *> *recent = [([[NSUserDefaults standardUserDefaults] stringArrayForKey:RecentHostsKey] ?: @[]) mutableCopy];
+    NSString *defaultHost = [[NSUserDefaults standardUserDefaults] stringForKey:@"defaultHostUUID"];
+    if (defaultHost.length > 0) {
+        [recent removeObject:defaultHost];
+        [recent insertObject:defaultHost atIndex:0];
+    }
     NSArray<TemporaryHost *> *byRecency = [[self sortedHosts] sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(TemporaryHost *a, TemporaryHost *b) {
         NSUInteger indexA = a.uuid != nil ? [recent indexOfObject:a.uuid] : NSNotFound;
         NSUInteger indexB = b.uuid != nil ? [recent indexOfObject:b.uuid] : NSNotFound;
@@ -312,7 +318,10 @@ static NSString *const RecentHostsKey = @"recentHostUUIDs";
 }
 
 - (void)removeHostMenuItemClicked:(NSMenuItem *)sender {
-    TemporaryHost *host = sender.representedObject;
+    [self confirmRemoveHost:sender.representedObject];
+}
+
+- (void)confirmRemoveHost:(TemporaryHost *)host {
     if (host == nil) {
         return;
     }
