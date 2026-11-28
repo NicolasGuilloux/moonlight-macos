@@ -10,6 +10,7 @@ import SwiftUI
 
 enum SettingsPaneType: Int, CaseIterable {
     case stream
+    case screens
     case videoAndAudio
     case input
     case app
@@ -19,6 +20,8 @@ enum SettingsPaneType: Int, CaseIterable {
         switch self {
         case .stream:
             return "Stream"
+        case .screens:
+            return "Screens"
         case .videoAndAudio:
             return "Video and Audio"
             
@@ -35,6 +38,8 @@ enum SettingsPaneType: Int, CaseIterable {
         switch self {
         case .stream:
             return "airplayvideo"
+        case .screens:
+            return "display"
         case .videoAndAudio:
             return "video.fill"
         case .input:
@@ -50,6 +55,8 @@ enum SettingsPaneType: Int, CaseIterable {
         switch self {
         case .stream:
             return .blue
+        case .screens:
+            return Color(hex: 0x30B0C7)
         case .videoAndAudio:
             return .orange
         case .input:
@@ -123,6 +130,8 @@ struct Detail: View {
                 SettingPaneLoader(settingsModel) {
                     StreamView()
                 }
+            case .screens:
+                ScreensView()
             case .videoAndAudio:
                 SettingPaneLoader(settingsModel) {
                     VideoAndAudioView()
@@ -145,7 +154,7 @@ struct Detail: View {
         .navigationSubtitle(pane.title)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                if let hosts = SettingsModel.hosts {
+                if pane != .screens, let hosts = SettingsModel.hosts {
                     HStack {
                         Text("Profile:")
                         
@@ -212,7 +221,7 @@ struct StreamView: View {
     var body: some View {
         ScrollView {
             VStack {
-                DisplayProfileSection()
+                HostDisplaySection()
 
                 Spacer()
                     .frame(height: 32)
@@ -267,14 +276,14 @@ struct StreamView: View {
                 
                     Spacer()
                         .frame(height: 32)
-                }
                 
-                FormSection(title: "Bitrate") {
-                    VStack(alignment: .leading) {
-                        let bitrate = Int(SettingsModel.bitrateSteps[Int(settingsModel.bitrateSliderValue)])
-                        Text("\(bitrate) Mbps")
-                            .availableMonospacedDigit()
-                        Slider(value: $settingsModel.bitrateSliderValue, in: 0...Float(SettingsModel.bitrateSteps.count - 1), step: 1)
+                    FormSection(title: "Bitrate") {
+                        VStack(alignment: .leading) {
+                            let bitrate = Int(SettingsModel.bitrateSteps[Int(settingsModel.bitrateSliderValue)])
+                            Text("\(bitrate) Mbps")
+                                .availableMonospacedDigit()
+                            Slider(value: $settingsModel.bitrateSliderValue, in: 0...Float(SettingsModel.bitrateSteps.count - 1), step: 1)
+                        }
                     }
                 }
             }
@@ -311,21 +320,21 @@ struct VideoAndAudioView: View {
         ScrollView {
             VStack {
                 FormSection(title: "Video") {
-                    FormCell(title: "Video Codec", contentWidth: 155, content: {
-                        Picker("", selection: $settingsModel.selectedVideoCodec) {
-                            ForEach(SettingsModel.videoCodecs, id: \.self) { codec in
-                                Text(codec)
-                            }
-                        }
-                    })
-                    
-                    Divider()
-                    
                     if settingsModel.displayProfile == DisplayProfileID.manual {
+                        FormCell(title: "Video Codec", contentWidth: 155, content: {
+                            Picker("", selection: $settingsModel.selectedVideoCodec) {
+                                ForEach(SettingsModel.videoCodecs, id: \.self) { codec in
+                                    Text(codec)
+                                }
+                            }
+                        })
+                        
+                        Divider()
+                        
                         ToggleCell(title: "HDR", boolBinding: $settingsModel.hdr)
                     } else {
-                        FormCell(title: "HDR", contentWidth: 0, content: {
-                            Text("Set by display profile")
+                        FormCell(title: "Video Codec and HDR", contentWidth: 0, content: {
+                            Text("Set by screen profile")
                                 .foregroundColor(.secondary)
                         })
                     }

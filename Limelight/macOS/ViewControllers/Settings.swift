@@ -32,7 +32,7 @@ struct Settings: Encodable, Decodable {
     let appArtworkDimensions: CGSize?
     let dimNonHoveredArtwork: Bool
 
-    /// Display profile choice: a `DisplayProfileID` constant or a saved profile's ID. nil means Manual.
+    /// `DisplayProfileID.manual` (or nil) for the host's own values; anything else uses screen profiles.
     let displayProfile: String?
     
     static func getSettings(for key: String) -> Self? {
@@ -97,16 +97,19 @@ class SettingsClass: NSObject {
             var dataHdr = settings.hdr
             var dataCodec = SettingsModel.getBool(from: settings.codec, in: SettingsModel.videoCodecs)
 
+            var dataBitrate = settings.bitrate
+
             if let display = resolvedDisplaySettings(for: settings) {
-                dataResolutionWidth = CGFloat(display.width)
-                dataResolutionHeight = CGFloat(display.height)
-                dataFps = display.fps
-                dataHdr = display.hdr
+                let profile = display.profile
+                dataResolutionWidth = CGFloat(profile.width)
+                dataResolutionHeight = CGFloat(profile.height)
+                dataFps = profile.fps
+                dataBitrate = profile.bitrateKbps
+                dataHdr = profile.hdr
                 // HDR streams need HEVC.
-                dataCodec = dataCodec || display.hdr
+                dataCodec = profile.hevc || profile.hdr
             }
 
-            let dataBitrate = settings.bitrate
             // TODO: Add this back when VideoDecoderRenderer gets merged, with frame pacing setting check
 //            let dataFramePacing = SettingsModel.getBool(from: settings.framePacing, in: SettingsModel.pacingOptions)
             
@@ -127,11 +130,16 @@ class SettingsClass: NSObject {
         }
     }
     
-    /// Values from the host's display profile for the current main screen; nil when its own settings apply.
+    /// Screen profile for the current main screen and network; nil when the host's own settings apply.
     static func resolvedDisplaySettings(for settings: Settings) -> ResolvedDisplaySettings? {
-        let store = DisplayProfileStore.shared
-        store.refreshScreens()
-        return store.resolve(settings.displayProfile, on: store.mainScreen)
+        guard let choice = settings.displayProfile, choice != DisplayProfileID.manual else {
+            return nil
+        }
+        return ScreenProfileStore.shared.resolveForMainScreen()
+    }
+
+    @objc static func startScreenProfileDetection() {
+        ScreenProfileStore.shared.refreshScreens()
     }
 
     /// Whether full screen should cover the notch area for this host's stream on the current main screen.

@@ -37,6 +37,9 @@ typedef enum : NSUInteger {
     [self createMainWindow];
     
     self.controllerNavigation = [[ControllerNavigation alloc] init];
+
+    // Record connected screens and watch the network from launch, not only once settings open.
+    [SettingsClass startScreenProfileDetection];
 }
 
 - (void)applicationWillFinishLaunching:(NSNotification *)notification {

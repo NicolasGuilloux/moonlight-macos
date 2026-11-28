@@ -2,39 +2,85 @@
 //  DisplayProfiles.swift
 //  Moonlight for macOS
 //
-//  Display profiles decide the stream resolution, frame rate and HDR mode.
-//  They are shared by every host; each host's settings pick which one to use.
+//  Screen profiles decide the stream resolution, frame rate, bitrate, HDR mode and codec.
+//  Every screen the Mac has shown is remembered with its native capabilities. Each screen
+//  has one profile per network profile (Ethernet, WiFi, On the Go), derived from the
+//  screen's capabilities until the user edits it. Profiles are shared by every host; each
+//  host's settings choose between them and its own manual settings.
 //
 
 import AppKit
 import Combine
+import Network
+import VideoToolbox
 
-/// Identifiers of the built-in display profile choices. Saved profiles use a UUID string.
+/// Values of a host's `displayProfile` setting.
 enum DisplayProfileID {
-    /// Use the resolution, FPS and HDR values stored in the host's own settings.
+    /// Use the resolution, FPS, bitrate, codec and HDR values stored in the host's own settings.
     static let manual = "manual"
-    /// Match the main screen at stream start.
-    static let auto = "auto"
-    /// Pick a profile from the screen that is the main screen at stream start.
-    static let perScreen = "perScreen"
+    /// Use the profile of the main screen for the active network profile.
+    static let screens = "screens"
 }
 
-struct DisplayProfile: Codable, Identifiable, Hashable {
-    var id: String
-    var name: String
+enum NetworkProfile: String, Codable, CaseIterable, Identifiable {
+    case ethernet
+    case wifi
+    case onTheGo
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .ethernet: return "Ethernet"
+        case .wifi: return "WiFi"
+        case .onTheGo: return "On the Go"
+        }
+    }
+}
+
+struct StreamProfile: Codable, Hashable {
     var width: Int
     var height: Int
     var fps: Int
+    var bitrateKbps: Int
     var hdr: Bool
+    var hevc: Bool
+
+    /// Bitrate choices in Mbps, shared with the host settings' bitrate slider.
+    static let bitrateStepsMbps: [Float] = [
+        0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 18, 20, 25,
+        30, 40, 50, 60, 70, 80, 90, 100, 120, 150,
+    ]
+
+    /// Same estimate as Moonlight for PC and Android: 10 Mbps for 1080p at 30 FPS, scaled by
+    /// pixel count, and by frame rate with diminishing returns above 60 FPS.
+    static func suggestedBitrateKbps(width: Int, height: Int, fps: Int) -> Int {
+        let table: [(pixels: Double, mbps: Double)] = [
+            (640 * 360, 1), (854 * 480, 2), (1280 * 720, 5), (1920 * 1080, 10),
+            (2560 * 1440, 20), (3840 * 2160, 40),
+        ]
+        let pixels = Double(width * height)
+        var resolutionFactor = table.last!.mbps * pixels / table.last!.pixels
+        for (lower, upper) in zip(table, table.dropFirst()) where pixels <= upper.pixels {
+            let t = max(0, (pixels - lower.pixels) / (upper.pixels - lower.pixels))
+            resolutionFactor = lower.mbps + t * (upper.mbps - lower.mbps)
+            break
+        }
+        let fpsValue = Double(fps)
+        let frameRateFactor = (fpsValue <= 60 ? fpsValue : (fpsValue / 60).squareRoot() * 60) / 30
+        return Int(resolutionFactor * frameRateFactor * 1000)
+    }
+
+    /// The closest bitrate the slider offers.
+    static func nearestBitrateStepKbps(_ kbps: Int) -> Int {
+        let mbps = Float(kbps) / 1000
+        let step = bitrateStepsMbps.min { abs($0 - mbps) < abs($1 - mbps) }!
+        return Int(step * 1000)
+    }
 }
 
-struct ScreenRule: Codable, Hashable {
-    var screenName: String
-    var profileID: String
-}
-
-/// What the screen can do, expressed in physical (native panel) pixels.
-struct DisplayScreenInfo: Hashable {
+/// What a screen can do, expressed in physical (native panel) pixels.
+struct DisplayScreenInfo: Codable, Hashable {
     let key: String
     let name: String
     let nativeWidth: Int
@@ -90,8 +136,66 @@ struct DisplayScreenInfo: Hashable {
         NSScreen.screens.compactMap(DisplayScreenInfo.init(screen:))
     }
 
-    func autoResolution(avoidingNotch: Bool) -> CGSize {
-        CGSize(width: nativeWidth, height: avoidingNotch ? heightBelowNotch : nativeHeight)
+    /// Largest resolution that native full screen shows without black bars.
+    var fullScreenResolution: (width: Int, height: Int) {
+        (nativeWidth, heightBelowNotch)
+    }
+
+    /// Resolutions offered in the profile editor, largest first.
+    var resolutionPresets: [(label: String, width: Int, height: Int)] {
+        var presets = [(label: "Native", width: nativeWidth, height: nativeHeight)]
+        if hasNotch {
+            presets.append((label: "Below the Notch", width: nativeWidth, height: heightBelowNotch))
+        }
+        let base = fullScreenResolution
+        for percent in [75, 50] {
+            let size = scaled(base, by: Double(percent) / 100)
+            presets.append((label: "\(percent)%", width: size.width, height: size.height))
+        }
+        return presets
+    }
+
+    /// Frame rates offered in the profile editor.
+    var fpsChoices: [Int] {
+        Array(Set([30, 60, 90, 120, 144].filter { $0 <= max(fps, 60) } + [fps])).sorted()
+    }
+
+    /// Profile used until the user edits it: the screen's capabilities, adapted to the network.
+    func defaultProfile(for network: NetworkProfile) -> StreamProfile {
+        let hevcSupported = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
+        let base = fullScreenResolution
+        let size: (width: Int, height: Int)
+        let frameRate: Int
+        let useHdr: Bool
+        let bitrateShare: Double
+
+        switch network {
+        case .ethernet:
+            size = base
+            frameRate = fps
+            useHdr = hdr
+            bitrateShare = 1
+        case .wifi:
+            size = base
+            frameRate = min(fps, 60)
+            useHdr = hdr
+            bitrateShare = 0.6
+        case .onTheGo:
+            size = base.height > 1440 ? scaled(base, by: 0.5) : base
+            frameRate = min(fps, 60)
+            useHdr = false
+            bitrateShare = 0.5
+        }
+
+        let bitrate = Double(StreamProfile.suggestedBitrateKbps(width: size.width, height: size.height, fps: frameRate)) * bitrateShare
+        return StreamProfile(
+            width: size.width,
+            height: size.height,
+            fps: frameRate,
+            bitrateKbps: StreamProfile.nearestBitrateStepKbps(Int(bitrate)),
+            hdr: useHdr && hevcSupported,
+            hevc: hevcSupported
+        )
     }
 
     /// True when a stream of this size fits the whole panel better than the area below the notch.
@@ -103,6 +207,10 @@ struct DisplayScreenInfo: Hashable {
         let fullAspect = Double(nativeWidth) / Double(nativeHeight)
         let belowNotchAspect = Double(nativeWidth) / Double(heightBelowNotch)
         return abs(aspect - fullAspect) < abs(aspect - belowNotchAspect)
+    }
+
+    private func scaled(_ size: (width: Int, height: Int), by factor: Double) -> (width: Int, height: Int) {
+        (Self.even(CGFloat(Double(size.width) * factor)), Self.even(CGFloat(Double(size.height) * factor)))
     }
 
     /// Largest mode flagged as native by the display, which is the physical panel size.
@@ -126,55 +234,59 @@ struct DisplayScreenInfo: Hashable {
     }
 }
 
-/// Stream values chosen by a display profile.
-struct ResolvedDisplaySettings: Equatable {
-    let width: Int
-    let height: Int
-    let fps: Int
-    let hdr: Bool
-    /// The stream should be shown over the whole panel, including the area beside the notch.
-    let coversNotch: Bool
-    /// Name of the profile that produced these values, for display.
-    let profileName: String
+struct ScreenRecord: Codable, Hashable, Identifiable {
+    var screen: DisplayScreenInfo
+    var firstSeen: Date
+    var lastSeen: Date
+
+    var id: String { screen.key }
 }
 
-final class DisplayProfileStore: ObservableObject {
-    static let shared = DisplayProfileStore()
+/// Stream values for the main screen and the active network profile.
+struct ResolvedDisplaySettings: Equatable {
+    let screen: DisplayScreenInfo
+    let network: NetworkProfile
+    let profile: StreamProfile
+    /// The stream should be shown over the whole panel, including the area beside the notch.
+    var coversNotch: Bool { screen.resolutionCoversNotch(width: profile.width, height: profile.height) }
+}
+
+final class ScreenProfileStore: ObservableObject {
+    static let shared = ScreenProfileStore()
+
+    /// `networkSelection` value that follows the detected connection.
+    static let automaticNetwork = "automatic"
 
     private enum Keys {
-        static let profiles = "displayProfiles"
-        static let autoAvoidsNotch = "displayProfileAutoAvoidsNotch"
-        static let screenRules = "displayProfileScreenRules"
-        static let screenFallback = "displayProfileScreenFallback"
+        static let history = "screenProfileHistory"
+        static let profiles = "screenProfileCustomProfiles"
+        static let networkSelection = "screenProfileNetworkSelection"
     }
 
-    @Published var profiles: [DisplayProfile] {
-        didSet { save(profiles, forKey: Keys.profiles) }
+    /// Every screen seen so far, by screen key.
+    @Published private(set) var history: [String: ScreenRecord] {
+        didSet { save(history, forKey: Keys.history) }
     }
-    /// Auto profile: stream only the area below the camera housing on screens with a notch.
-    @Published var autoAvoidsNotch: Bool {
-        didSet { UserDefaults.standard.set(autoAvoidsNotch, forKey: Keys.autoAvoidsNotch) }
+    /// Edited profiles: screen key, then network profile raw value. Missing entries use the default profile.
+    @Published private(set) var customProfiles: [String: [String: StreamProfile]] {
+        didSet { save(customProfiles, forKey: Keys.profiles) }
     }
-    /// Per Screen profile: screen key to the profile used for that screen.
-    @Published var screenRules: [String: ScreenRule] {
-        didSet { save(screenRules, forKey: Keys.screenRules) }
-    }
-    /// Per Screen profile: profile used for screens without a rule.
-    @Published var screenFallback: String {
-        didSet { UserDefaults.standard.set(screenFallback, forKey: Keys.screenFallback) }
+    /// `automaticNetwork` or a `NetworkProfile` raw value.
+    @Published var networkSelection: String {
+        didSet { UserDefaults.standard.set(networkSelection, forKey: Keys.networkSelection) }
     }
 
+    @Published private(set) var detectedNetwork: NetworkProfile?
     @Published private(set) var mainScreen: DisplayScreenInfo?
-    @Published private(set) var connectedScreens: [DisplayScreenInfo] = []
+    @Published private(set) var connectedKeys: Set<String> = []
 
     private var observers: [NSObjectProtocol] = []
+    private let pathMonitor = NWPathMonitor()
 
     private init() {
-        let defaults = UserDefaults.standard
-        profiles = Self.load([DisplayProfile].self, forKey: Keys.profiles) ?? []
-        autoAvoidsNotch = defaults.object(forKey: Keys.autoAvoidsNotch) as? Bool ?? true
-        screenRules = Self.load([String: ScreenRule].self, forKey: Keys.screenRules) ?? [:]
-        screenFallback = defaults.string(forKey: Keys.screenFallback) ?? DisplayProfileID.auto
+        history = Self.load([String: ScreenRecord].self, forKey: Keys.history) ?? [:]
+        customProfiles = Self.load([String: [String: StreamProfile]].self, forKey: Keys.profiles) ?? [:]
+        networkSelection = UserDefaults.standard.string(forKey: Keys.networkSelection) ?? Self.automaticNetwork
 
         refreshScreens()
 
@@ -184,108 +296,125 @@ final class DisplayProfileStore: ObservableObject {
                 self?.refreshScreens()
             })
         }
+
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let network = Self.networkProfile(for: path)
+            DispatchQueue.main.async {
+                if self?.detectedNetwork != network {
+                    self?.detectedNetwork = network
+                }
+            }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "Moonlight network profile detection"))
     }
 
+    /// Network profile in use: the one the user picked, or the detected one.
+    var activeNetwork: NetworkProfile {
+        NetworkProfile(rawValue: networkSelection) ?? detectedNetwork ?? .wifi
+    }
+
+    /// Screens to list in settings: main screen first, then other connected screens, then most recently seen.
+    var sortedRecords: [ScreenRecord] {
+        history.values.sorted { lhs, rhs in
+            func rank(_ record: ScreenRecord) -> Int {
+                record.screen.key == mainScreen?.key ? 0 : (connectedKeys.contains(record.screen.key) ? 1 : 2)
+            }
+            if rank(lhs) != rank(rhs) {
+                return rank(lhs) < rank(rhs)
+            }
+            return lhs.lastSeen > rhs.lastSeen
+        }
+    }
+
+    /// Records connected screens in the history and notes which one is the main screen.
     func refreshScreens() {
-        let main = DisplayScreenInfo.main
         let connected = DisplayScreenInfo.connected
+        let now = Date()
+        var updatedHistory = history
+        var historyChanged = false
+
+        for screen in connected {
+            if var record = updatedHistory[screen.key] {
+                // Limit writes: the key window changes often.
+                if record.screen != screen || now.timeIntervalSince(record.lastSeen) > 60 {
+                    record.screen = screen
+                    record.lastSeen = now
+                    updatedHistory[screen.key] = record
+                    historyChanged = true
+                }
+            } else {
+                updatedHistory[screen.key] = ScreenRecord(screen: screen, firstSeen: now, lastSeen: now)
+                historyChanged = true
+            }
+        }
+
+        if historyChanged { history = updatedHistory }
+
+        let keys = Set(connected.map(\.key))
+        if keys != connectedKeys { connectedKeys = keys }
+
+        let main = DisplayScreenInfo.main
         if main != mainScreen { mainScreen = main }
-        if connected != connectedScreens { connectedScreens = connected }
     }
 
-    func profile(withID id: String) -> DisplayProfile? {
-        profiles.first { $0.id == id }
+    func profile(forScreen screen: DisplayScreenInfo, network: NetworkProfile) -> StreamProfile {
+        customProfiles[screen.key]?[network.rawValue] ?? screen.defaultProfile(for: network)
     }
 
-    /// Name shown for a profile choice, built-in or saved.
-    func name(of id: String) -> String {
-        switch id {
-        case DisplayProfileID.manual: return "Manual"
-        case DisplayProfileID.auto: return "Auto"
-        case DisplayProfileID.perScreen: return "Per Screen"
-        default: return profile(withID: id)?.name ?? "Missing Profile"
-        }
+    func isCustomized(screen: DisplayScreenInfo, network: NetworkProfile) -> Bool {
+        customProfiles[screen.key]?[network.rawValue] != nil
     }
 
-    /// Returns nil when the host's own settings apply (Manual, or a deleted profile).
-    func resolve(_ selection: String?, on screen: DisplayScreenInfo?) -> ResolvedDisplaySettings? {
-        var id = selection ?? DisplayProfileID.manual
+    /// Saving the default profile removes the customization, so the profile keeps following the defaults.
+    func setProfile(_ profile: StreamProfile, forScreen screen: DisplayScreenInfo, network: NetworkProfile) {
+        var screenProfiles = customProfiles[screen.key] ?? [:]
+        screenProfiles[network.rawValue] = profile == screen.defaultProfile(for: network) ? nil : profile
+        customProfiles[screen.key] = screenProfiles.isEmpty ? nil : screenProfiles
+    }
 
-        if id == DisplayProfileID.perScreen {
-            id = screen.flatMap { screenRules[$0.key]?.profileID } ?? screenFallback
-            if id == DisplayProfileID.perScreen {
-                id = DisplayProfileID.auto
-            }
-        }
+    func resetProfile(forScreen screen: DisplayScreenInfo, network: NetworkProfile) {
+        var screenProfiles = customProfiles[screen.key] ?? [:]
+        screenProfiles.removeValue(forKey: network.rawValue)
+        customProfiles[screen.key] = screenProfiles.isEmpty ? nil : screenProfiles
+    }
 
-        switch id {
-        case DisplayProfileID.manual:
+    /// Removes a disconnected screen and its edited profiles. It comes back with defaults when reconnected.
+    func forgetScreen(withKey key: String) {
+        history.removeValue(forKey: key)
+        customProfiles.removeValue(forKey: key)
+    }
+
+    /// Settings for a screen and the active network profile, without refreshing anything. Safe in view bodies.
+    func resolve(on screen: DisplayScreenInfo?) -> ResolvedDisplaySettings? {
+        guard let screen else {
             return nil
-
-        case DisplayProfileID.auto:
-            guard let screen else {
-                return nil
-            }
-            let size = screen.autoResolution(avoidingNotch: autoAvoidsNotch)
-            return ResolvedDisplaySettings(
-                width: Int(size.width),
-                height: Int(size.height),
-                fps: screen.fps,
-                hdr: screen.hdr,
-                coversNotch: !autoAvoidsNotch && screen.hasNotch,
-                profileName: "Auto"
-            )
-
-        default:
-            guard let profile = profile(withID: id) else {
-                return nil
-            }
-            return ResolvedDisplaySettings(
-                width: profile.width,
-                height: profile.height,
-                fps: profile.fps,
-                hdr: profile.hdr,
-                coversNotch: screen?.resolutionCoversNotch(width: profile.width, height: profile.height) ?? false,
-                profileName: profile.name
-            )
         }
+        let network = activeNetwork
+        return ResolvedDisplaySettings(screen: screen, network: network, profile: profile(forScreen: screen, network: network))
     }
 
-    /// Saves what Auto would pick for the main screen right now as a profile that can be edited.
-    @discardableResult
-    func createProfileFromMainScreen() -> DisplayProfile? {
+    /// Settings for the screen that is the main screen right now.
+    func resolveForMainScreen() -> ResolvedDisplaySettings? {
         refreshScreens()
-        guard let screen = mainScreen else {
+        return resolve(on: mainScreen)
+    }
+
+    /// Wired: Ethernet. Personal hotspot, cellular or other metered connection: On the Go. Otherwise WiFi.
+    private static func networkProfile(for path: NWPath) -> NetworkProfile? {
+        guard path.status == .satisfied else {
             return nil
         }
-        let size = screen.autoResolution(avoidingNotch: autoAvoidsNotch)
-        let profile = DisplayProfile(
-            id: UUID().uuidString,
-            name: "\(screen.name) \(Int(size.width))×\(Int(size.height))",
-            width: Int(size.width),
-            height: Int(size.height),
-            fps: screen.fps,
-            hdr: screen.hdr
-        )
-        profiles.append(profile)
-        return profile
-    }
-
-    func deleteProfile(withID id: String) {
-        profiles.removeAll { $0.id == id }
-        screenRules = screenRules.filter { $0.value.profileID != id }
-        if screenFallback == id {
-            screenFallback = DisplayProfileID.auto
+        if path.isExpensive || path.usesInterfaceType(.cellular) {
+            return .onTheGo
         }
-    }
-
-    /// nil means the screen uses `screenFallback`.
-    func setRule(_ profileID: String?, for screenKey: String, screenName: String) {
-        if let profileID {
-            screenRules[screenKey] = ScreenRule(screenName: screenName, profileID: profileID)
-        } else {
-            screenRules.removeValue(forKey: screenKey)
+        if path.usesInterfaceType(.wiredEthernet) {
+            return .ethernet
         }
+        if path.usesInterfaceType(.wifi) {
+            return .wifi
+        }
+        // A VPN hides the physical interface; look at what is available underneath.
+        return path.availableInterfaces.contains { $0.type == .wiredEthernet } ? .ethernet : .wifi
     }
 
     private func save<T: Encodable>(_ value: T, forKey key: String) {

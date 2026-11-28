@@ -164,36 +164,7 @@ class SettingsModel: ObservableObject {
 
     static var resolutions: [CGSize] = [CGSizeMake(1280, 720), CGSizeMake(1920, 1080), CGSizeMake(2560, 1440), CGSizeMake(3840, 2160), .zero]
     static var fpss: [Int] = [30, 60, 90, 120, 144, .zero]
-    static var bitrateSteps: [Float] = [
-        0.5,
-        1,
-        1.5,
-        2,
-        2.5,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        12,
-        15,
-        18,
-        20,
-        25,
-        30,
-        40,
-        50,
-        60,
-        70,
-        80,
-        90,
-        100,
-        120,
-        150
-    ]
+    static var bitrateSteps: [Float] = StreamProfile.bitrateStepsMbps
     static var videoCodecs: [String] = ["H.264", "H.265"]
     static var pacingOptions: [String] = ["Lowest Latency", "Smoothest Video"]
     static var multiControllerModes: [String] = ["Single", "Auto"]
@@ -324,7 +295,8 @@ class SettingsModel: ObservableObject {
     func loadSettings() {
         if let selectedHost {
             if let settings = Settings.getSettings(for: selectedHost.id) {
-                displayProfile = settings.displayProfile ?? Self.defaultDisplayProfile
+                // Older builds saved other profile choices; they all map to screen profiles.
+                displayProfile = (settings.displayProfile ?? Self.defaultDisplayProfile) == DisplayProfileID.manual ? DisplayProfileID.manual : DisplayProfileID.screens
                 selectedResolution = settings.resolution
 
                 let customResolution = loadNillableDimensionSetting(inputDimensions: settings.customResolution)
