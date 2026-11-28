@@ -2,25 +2,16 @@
 //  DisplayProfiles.swift
 //  Moonlight for macOS
 //
-//  Screen profiles decide the stream resolution, frame rate, bitrate, HDR mode and codec.
-//  Every screen the Mac has shown is remembered with its native capabilities. Each screen
-//  has one profile per network profile (Ethernet, WiFi, On the Go), derived from the
-//  screen's capabilities until the user edits it. Profiles are shared by every host; each
-//  host's settings choose between them and its own manual settings.
+//  Screen profiles decide every stream video and audio setting. Every screen the Mac has
+//  shown is remembered with its native capabilities. Each screen has one video profile per
+//  network profile (Ethernet, WiFi, On the Go), derived from the screen's capabilities until
+//  the user edits it, and one set of audio settings. Profiles are shared by every host.
 //
 
 import AppKit
 import Combine
 import Network
 import VideoToolbox
-
-/// Values of a host's `displayProfile` setting.
-enum DisplayProfileID {
-    /// Use the resolution, FPS, bitrate, codec and HDR values stored in the host's own settings.
-    static let manual = "manual"
-    /// Use the profile of the main screen for the active network profile.
-    static let screens = "screens"
-}
 
 enum NetworkProfile: String, Codable, CaseIterable, Identifiable {
     case ethernet
@@ -45,6 +36,9 @@ struct StreamProfile: Codable, Hashable {
     var bitrateKbps: Int
     var hdr: Bool
     var hevc: Bool
+
+    /// Used only if no screen can be read.
+    static let fallback = StreamProfile(width: 1920, height: 1080, fps: 60, bitrateKbps: 20000, hdr: false, hevc: false)
 
     /// Bitrate choices in Mbps, shared with the host settings' bitrate slider.
     static let bitrateStepsMbps: [Float] = [
@@ -77,6 +71,13 @@ struct StreamProfile: Codable, Hashable {
         let step = bitrateStepsMbps.min { abs($0 - mbps) < abs($1 - mbps) }!
         return Int(step * 1000)
     }
+}
+
+/// Audio settings of a screen, shared by its network profiles.
+struct ScreenAudioSettings: Codable, Hashable {
+    var playAudioOnHost = false
+    /// Stream volume, from 0 to 1.
+    var volume: Double = 1
 }
 
 /// What a screen can do, expressed in physical (native panel) pixels.
@@ -247,6 +248,7 @@ struct ResolvedDisplaySettings: Equatable {
     let screen: DisplayScreenInfo
     let network: NetworkProfile
     let profile: StreamProfile
+    let audio: ScreenAudioSettings
     /// The stream should be shown over the whole panel, including the area beside the notch.
     var coversNotch: Bool { screen.resolutionCoversNotch(width: profile.width, height: profile.height) }
 }
@@ -261,6 +263,7 @@ final class ScreenProfileStore: ObservableObject {
         static let history = "screenProfileHistory"
         static let profiles = "screenProfileCustomProfiles"
         static let networkSelection = "screenProfileNetworkSelection"
+        static let audio = "screenProfileAudio"
     }
 
     /// Every screen seen so far, by screen key.
@@ -271,10 +274,17 @@ final class ScreenProfileStore: ObservableObject {
     @Published private(set) var customProfiles: [String: [String: StreamProfile]] {
         didSet { save(customProfiles, forKey: Keys.profiles) }
     }
+    /// Edited audio settings by screen key. Missing entries use `ScreenAudioSettings()`.
+    @Published private(set) var audioSettings: [String: ScreenAudioSettings] {
+        didSet { save(audioSettings, forKey: Keys.audio) }
+    }
     /// `automaticNetwork` or a `NetworkProfile` raw value.
     @Published var networkSelection: String {
         didSet { UserDefaults.standard.set(networkSelection, forKey: Keys.networkSelection) }
     }
+
+    /// Screen shown in the Screens pane; nil shows the main screen.
+    @Published var selectedScreenKey: String?
 
     @Published private(set) var detectedNetwork: NetworkProfile?
     @Published private(set) var mainScreen: DisplayScreenInfo?
@@ -286,6 +296,7 @@ final class ScreenProfileStore: ObservableObject {
     private init() {
         history = Self.load([String: ScreenRecord].self, forKey: Keys.history) ?? [:]
         customProfiles = Self.load([String: [String: StreamProfile]].self, forKey: Keys.profiles) ?? [:]
+        audioSettings = Self.load([String: ScreenAudioSettings].self, forKey: Keys.audio) ?? [:]
         networkSelection = UserDefaults.standard.string(forKey: Keys.networkSelection) ?? Self.automaticNetwork
 
         refreshScreens()
@@ -324,6 +335,12 @@ final class ScreenProfileStore: ObservableObject {
             }
             return lhs.lastSeen > rhs.lastSeen
         }
+    }
+
+    var selectedRecord: ScreenRecord? {
+        selectedScreenKey.flatMap { history[$0] }
+            ?? mainScreen.flatMap { history[$0.key] }
+            ?? sortedRecords.first
     }
 
     /// Records connected screens in the history and notes which one is the main screen.
@@ -378,10 +395,27 @@ final class ScreenProfileStore: ObservableObject {
         customProfiles[screen.key] = screenProfiles.isEmpty ? nil : screenProfiles
     }
 
-    /// Removes a disconnected screen and its edited profiles. It comes back with defaults when reconnected.
+    func audio(forScreen screen: DisplayScreenInfo) -> ScreenAudioSettings {
+        audioSettings[screen.key] ?? ScreenAudioSettings()
+    }
+
+    func setAudio(_ audio: ScreenAudioSettings, forScreen screen: DisplayScreenInfo) {
+        let volumeChanged = audio.volume != self.audio(forScreen: screen).volume
+        audioSettings[screen.key] = audio == ScreenAudioSettings() ? nil : audio
+        if volumeChanged {
+            // A running stream applies the new volume right away.
+            NotificationCenter.default.post(name: Notification.Name("volumeSettingChanged"), object: nil)
+        }
+    }
+
+    /// Removes a disconnected screen and its edited settings. It comes back with defaults when reconnected.
     func forgetScreen(withKey key: String) {
+        if selectedScreenKey == key {
+            selectedScreenKey = nil
+        }
         history.removeValue(forKey: key)
         customProfiles.removeValue(forKey: key)
+        audioSettings.removeValue(forKey: key)
     }
 
     /// Settings for a screen and the active network profile, without refreshing anything. Safe in view bodies.
@@ -390,7 +424,12 @@ final class ScreenProfileStore: ObservableObject {
             return nil
         }
         let network = activeNetwork
-        return ResolvedDisplaySettings(screen: screen, network: network, profile: profile(forScreen: screen, network: network))
+        return ResolvedDisplaySettings(
+            screen: screen,
+            network: network,
+            profile: profile(forScreen: screen, network: network),
+            audio: audio(forScreen: screen)
+        )
     }
 
     /// Settings for the screen that is the main screen right now.

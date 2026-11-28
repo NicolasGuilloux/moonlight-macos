@@ -22,6 +22,14 @@ class SettingsHostingController<RootView: View>: NSWindowController {
         
         self.init(window: window)
     }
+
+    override func showWindow(_ sender: Any?) {
+        super.showWindow(sender)
+        // Otherwise AppKit focuses the first text field of the pane, which shows a blinking cursor in it.
+        DispatchQueue.main.async { [weak self] in
+            self?.window?.makeFirstResponder(nil)
+        }
+    }
 }
 
 @objc class SettingsWindowObjCBridge: NSView {

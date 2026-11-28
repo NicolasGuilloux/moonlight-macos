@@ -8,17 +8,9 @@
 
 import SwiftUI
 
+/// Settings saved for each host. Stream video and audio settings live in screen profiles instead.
+/// Keys saved by older versions (resolution, bitrate, codec, HDR, audio...) are ignored when decoding.
 struct Settings: Encodable, Decodable {
-    let resolution: CGSize
-    let customResolution: CGSize?
-    let fps: Int
-    let customFps: CGFloat?
-    let bitrate: Int
-    let codec: Int
-    let hdr: Bool
-    let framePacing: Int
-    let audioOnPC: Bool
-    let volumeLevel: CGFloat?
     let multiController: Bool
     let swapABXYButtons: Bool
     let optimize: Bool
@@ -31,9 +23,6 @@ struct Settings: Encodable, Decodable {
     let emulateGuide: Bool
     let appArtworkDimensions: CGSize?
     let dimNonHoveredArtwork: Bool
-
-    /// `DisplayProfileID.manual` (or nil) for the host's own values; anything else uses screen profiles.
-    let displayProfile: String?
     
     static func getSettings(for key: String) -> Self? {
         if let data = UserDefaults.standard.data(forKey: SettingsClass.profileKey(for: key) ) {
@@ -57,16 +46,6 @@ class SettingsClass: NSObject {
         if let data = UserDefaults.standard.data(forKey: SettingsClass.profileKey(for: key)) {
             if let settings = (try? PropertyListDecoder().decode(Settings.self, from: data)) ?? nil {
                 let objcSettings: [String: Any?] = [
-                    "resolution": settings.resolution,
-                    "customResolution": settings.customResolution,
-                    "fps": settings.fps,
-                    "customFps": settings.customFps,
-                    "bitrate": settings.bitrate,
-                    "codec": settings.codec,
-                    "hdr": settings.hdr,
-                    "framePacing": settings.framePacing,
-                    "audioOnPC": settings.audioOnPC,
-                    "volumeLevel": settings.volumeLevel,
                     "multiController": settings.multiController,
                     "swapABXYButtons": settings.swapABXYButtons,
                     "optimize": settings.optimize,
@@ -76,8 +55,7 @@ class SettingsClass: NSObject {
                     "mouseDriver": settings.mouseDriver,
                     "emulateGuide": settings.emulateGuide,
                     "appArtworkDimensions": settings.appArtworkDimensions,
-                    "dimNonHoveredArtwork": settings.dimNonHoveredArtwork,
-                    "displayProfile": settings.displayProfile
+                    "dimNonHoveredArtwork": settings.dimNonHoveredArtwork
                 ]
                 
                 return objcSettings
@@ -87,67 +65,38 @@ class SettingsClass: NSObject {
         return nil
     }
     
+    /// Writes the stream settings used for the next stream: the main screen's profile for the active
+    /// network, its audio settings, and the host's own settings.
     @objc static func loadMoonlightSettings(for key: String) {
-        if let settings = Settings.getSettings(for: key) {
-            let dataMan = DataManager()
-            
-            var dataResolutionWidth = settings.resolution == .zero ? settings.customResolution!.width : settings.resolution.width
-            var dataResolutionHeight = settings.resolution == .zero ? settings.customResolution!.height : settings.resolution.height
-            var dataFps = settings.fps == .zero ? Int(settings.customFps!) : settings.fps
-            var dataHdr = settings.hdr
-            var dataCodec = SettingsModel.getBool(from: settings.codec, in: SettingsModel.videoCodecs)
+        let settings = Settings.getSettings(for: key)
+        let resolved = ScreenProfileStore.shared.resolveForMainScreen()
+        let profile = resolved?.profile ?? StreamProfile.fallback
+        let audio = resolved?.audio ?? ScreenAudioSettings()
 
-            var dataBitrate = settings.bitrate
-
-            if let display = resolvedDisplaySettings(for: settings) {
-                let profile = display.profile
-                dataResolutionWidth = CGFloat(profile.width)
-                dataResolutionHeight = CGFloat(profile.height)
-                dataFps = profile.fps
-                dataBitrate = profile.bitrateKbps
-                dataHdr = profile.hdr
-                // HDR streams need HEVC.
-                dataCodec = profile.hevc || profile.hdr
-            }
-
-            // TODO: Add this back when VideoDecoderRenderer gets merged, with frame pacing setting check
-//            let dataFramePacing = SettingsModel.getBool(from: settings.framePacing, in: SettingsModel.pacingOptions)
-            
-            dataMan.saveSettings(
-                withBitrate: dataBitrate,
-                framerate: dataFps,
-                height: Int(dataResolutionHeight),
-                width: Int(dataResolutionWidth),
-                onscreenControls: 0,
-                remote: false,
-                optimizeGames: settings.optimize,
-                multiController: settings.multiController,
-                audioOnPC: settings.audioOnPC,
-                useHevc: dataCodec,
-                enableHdr: dataHdr,
-                btMouseSupport: false
-            )
-        }
-    }
-    
-    /// Screen profile for the current main screen and network; nil when the host's own settings apply.
-    static func resolvedDisplaySettings(for settings: Settings) -> ResolvedDisplaySettings? {
-        guard let choice = settings.displayProfile, choice != DisplayProfileID.manual else {
-            return nil
-        }
-        return ScreenProfileStore.shared.resolveForMainScreen()
+        DataManager().saveSettings(
+            withBitrate: profile.bitrateKbps,
+            framerate: profile.fps,
+            height: profile.height,
+            width: profile.width,
+            onscreenControls: 0,
+            remote: false,
+            optimizeGames: settings?.optimize ?? SettingsModel.defaultOptimize,
+            multiController: settings?.multiController ?? SettingsModel.getBool(from: SettingsModel.defaultMultiControllerMode, in: SettingsModel.multiControllerModes),
+            audioOnPC: audio.playAudioOnHost,
+            // HDR streams need HEVC.
+            useHevc: profile.hevc || profile.hdr,
+            enableHdr: profile.hdr,
+            btMouseSupport: false
+        )
     }
 
     @objc static func startScreenProfileDetection() {
         ScreenProfileStore.shared.refreshScreens()
     }
 
-    /// Whether full screen should cover the notch area for this host's stream on the current main screen.
+    /// Whether full screen should cover the notch area for a stream on the current main screen.
     @objc static func coversNotch(for key: String) -> Bool {
-        guard let settings = Settings.getSettings(for: key) else {
-            return false
-        }
-        return resolvedDisplaySettings(for: settings)?.coversNotch ?? false
+        ScreenProfileStore.shared.resolveForMainScreen()?.coversNotch ?? false
     }
     
     @objc static func getHostUUID(from address: String) -> String? {
@@ -216,11 +165,12 @@ class SettingsClass: NSObject {
         return SettingsModel.defaultDimNonHoveredArtwork
     }
     
+    /// Stream volume, from the main screen's audio settings. The host key is kept for the Objective-C callers.
     @objc static func volumeLevel(for key: String) -> CGFloat {
-        if let settings = Settings.getSettings(for: key) {
-            return settings.volumeLevel ?? SettingsModel.defaultVolumeLevel
+        let store = ScreenProfileStore.shared
+        guard let screen = store.mainScreen else {
+            return ScreenAudioSettings().volume
         }
-        
-        return SettingsModel.defaultVolumeLevel
+        return store.audio(forScreen: screen).volume
     }
 }

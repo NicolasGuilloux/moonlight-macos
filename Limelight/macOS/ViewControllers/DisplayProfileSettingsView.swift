@@ -2,98 +2,27 @@
 //  DisplayProfileSettingsView.swift
 //  Moonlight for macOS
 //
-//  Settings UI for screen profiles: the host's choice in the Stream pane, and the Screens pane
-//  listing every detected screen with its profile for each network profile.
+//  Screens pane: the active network profile, then the screen chosen in the toolbar with its
+//  native capabilities, its video profile for each network profile and its audio settings.
 //
 
 import SwiftUI
 
-/// Stream pane section choosing between the host's manual settings and screen profiles.
-struct HostDisplaySection: View {
-    @EnvironmentObject private var settingsModel: SettingsModel
-    @ObservedObject private var store = ScreenProfileStore.shared
-    @AppStorage("selected-settings-pane") private var selectedPane: SettingsPaneType = .stream
-
-    var body: some View {
-        let usesScreenProfiles = settingsModel.displayProfile != DisplayProfileID.manual
-
-        FormSection(title: "Display") {
-            FormCell(title: "Stream Settings", contentWidth: 160, content: {
-                Picker("", selection: $settingsModel.displayProfile) {
-                    Text("Screen Profiles").tag(DisplayProfileID.screens)
-                    Text("Manual").tag(DisplayProfileID.manual)
-                }
-            })
-
-            Text(usesScreenProfiles
-                 ? "Uses the main screen's profile for the active network when the stream starts."
-                 : "Uses this host's resolution, FPS, bitrate, codec and HDR settings below.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if usesScreenProfiles, let resolved = store.resolve(on: store.mainScreen) {
-                Divider()
-                FormCell(title: "Main Screen", contentWidth: 0, content: {
-                    Text(resolved.screen.name)
-                        .foregroundColor(.secondary)
-                })
-                Divider()
-                FormCell(title: "Network", contentWidth: 0, content: {
-                    Text(networkLabel(resolved.network))
-                        .foregroundColor(.secondary)
-                })
-                Divider()
-                FormCell(title: "Stream", contentWidth: 0, content: {
-                    Text(resolved.summary)
-                        .foregroundColor(.secondary)
-                        .availableMonospacedDigit()
-                })
-                Divider()
-                HStack {
-                    Spacer()
-                    Button("Edit Screen Profiles…") {
-                        selectedPane = .screens
-                    }
-                }
-            }
-        }
-    }
-
-    private func networkLabel(_ network: NetworkProfile) -> String {
-        store.networkSelection == ScreenProfileStore.automaticNetwork ? "\(network.title) (Detected)" : network.title
-    }
-}
-
-/// Screens pane: active network profile, then every detected screen.
 struct ScreensView: View {
     @ObservedObject private var store = ScreenProfileStore.shared
 
     var body: some View {
         ScrollView {
-            VStack {
-                FormSection(title: "Network Profile") {
-                    FormCell(title: "Active Profile", contentWidth: 200, content: {
-                        Picker("", selection: $store.networkSelection) {
-                            Text(automaticLabel).tag(ScreenProfileStore.automaticNetwork)
-                            Divider()
-                            ForEach(NetworkProfile.allCases) { network in
-                                Text(network.title).tag(network.rawValue)
-                            }
-                        }
-                    })
+            VStack(spacing: FormLayout.sectionSpacing) {
+                NetworkSection()
 
-                    Text("Automatic picks Ethernet on a wired connection, On the Go on a personal hotspot or other metered connection, and WiFi otherwise.")
-                        .font(.caption)
+                if let record = store.selectedRecord {
+                    ScreenInfoSection(record: record)
+                    VideoProfileSection(screen: record.screen)
+                    AudioSection(screen: record.screen)
+                } else {
+                    Text("No screen detected yet.")
                         .foregroundColor(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                ForEach(store.sortedRecords) { record in
-                    Spacer()
-                        .frame(height: 32)
-
-                    ScreenSection(record: record)
                 }
             }
             .padding()
@@ -102,21 +31,67 @@ struct ScreensView: View {
             store.refreshScreens()
         }
     }
+}
 
-    private var automaticLabel: String {
-        if let detected = store.detectedNetwork {
-            return "Automatic (\(detected.title))"
+/// Toolbar picker choosing the screen shown in the Screens pane.
+struct ScreenPicker: View {
+    @ObservedObject private var store = ScreenProfileStore.shared
+
+    var body: some View {
+        if !store.history.isEmpty {
+            HStack {
+                Text("Screen:")
+                Picker("", selection: Binding(
+                    get: { store.selectedRecord?.id ?? "" },
+                    set: { store.selectedScreenKey = $0 }
+                )) {
+                    ForEach(store.sortedRecords) { record in
+                        Text(label(for: record)).tag(record.id)
+                    }
+                }
+            }
+            .padding(.leading, 8)
         }
-        return "Automatic"
+    }
+
+    private func label(for record: ScreenRecord) -> String {
+        if record.id == store.mainScreen?.key {
+            return "\(record.screen.name) (Main)"
+        }
+        if store.connectedKeys.contains(record.id) {
+            return "\(record.screen.name) (Connected)"
+        }
+        return record.screen.name
     }
 }
 
-struct ScreenSection: View {
+private struct NetworkSection: View {
+    @ObservedObject private var store = ScreenProfileStore.shared
+
+    var body: some View {
+        FormSection(title: "Network") {
+            FormCell(title: "Active Network Profile", contentWidth: FormLayout.pickerWidth, content: {
+                Picker("", selection: $store.networkSelection) {
+                    Text(automaticLabel).tag(ScreenProfileStore.automaticNetwork)
+                    Divider()
+                    ForEach(NetworkProfile.allCases) { network in
+                        Text(network.title).tag(network.rawValue)
+                    }
+                }
+            })
+            FormCaption("Applies to every screen. Automatic picks Ethernet on a wired connection, On the Go on a personal hotspot or other metered connection, and WiFi otherwise.")
+        }
+    }
+
+    private var automaticLabel: String {
+        store.detectedNetwork.map { "Automatic (\($0.title))" } ?? "Automatic"
+    }
+}
+
+private struct ScreenInfoSection: View {
     let record: ScreenRecord
 
     @ObservedObject private var store = ScreenProfileStore.shared
-    /// Network profile shown in the editor; nil follows the active one.
-    @SwiftUI.State private var shownNetwork: NetworkProfile?
 
     private static let lastSeenFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -128,65 +103,25 @@ struct ScreenSection: View {
 
     var body: some View {
         let screen = record.screen
-        let network = shownNetwork ?? store.activeNetwork
         let isConnected = store.connectedKeys.contains(screen.key)
 
         FormSection(title: screen.name) {
-            FormCell(title: "Status", contentWidth: 0, content: {
-                Text(status(isConnected: isConnected))
-                    .foregroundColor(.secondary)
-            })
+            ValueCell(title: "Status", value: status(isConnected: isConnected))
             Divider()
-            FormCell(title: "Native Resolution", contentWidth: 0, content: {
-                Text(verbatim: "\(screen.nativeWidth)×\(screen.nativeHeight)")
-                    .foregroundColor(.secondary)
-                    .availableMonospacedDigit()
-            })
+            ValueCell(title: "Native Resolution", value: "\(screen.nativeWidth)×\(screen.nativeHeight)")
             if screen.hasNotch {
                 Divider()
-                FormCell(title: "Below the Notch", contentWidth: 0, content: {
-                    Text(verbatim: "\(screen.nativeWidth)×\(screen.heightBelowNotch)")
-                        .foregroundColor(.secondary)
-                        .availableMonospacedDigit()
-                })
+                ValueCell(title: "Below the Notch", value: "\(screen.nativeWidth)×\(screen.heightBelowNotch)")
             }
             Divider()
-            FormCell(title: "Refresh Rate", contentWidth: 0, content: {
-                Text("\(screen.fps) Hz")
-                    .foregroundColor(.secondary)
-            })
+            ValueCell(title: "Refresh Rate", value: "\(screen.fps) Hz")
             Divider()
-            FormCell(title: "HDR", contentWidth: 0, content: {
-                Text(screen.hdr ? "Supported" : "Not Supported")
-                    .foregroundColor(.secondary)
-            })
-
-            Divider()
-
-            Picker("", selection: Binding(get: { network }, set: { shownNetwork = $0 })) {
-                ForEach(NetworkProfile.allCases) { network in
-                    Text(network.title).tag(network)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.vertical, 4)
-
-            ScreenProfileEditor(
-                screen: screen,
-                profile: Binding(
-                    get: { store.profile(forScreen: screen, network: network) },
-                    set: { store.setProfile($0, forScreen: screen, network: network) }
-                ),
-                isCustomized: store.isCustomized(screen: screen, network: network),
-                isActive: network == store.activeNetwork,
-                onReset: { store.resetProfile(forScreen: screen, network: network) }
-            )
+            ValueCell(title: "HDR", value: screen.hdr ? "Supported" : "Not Supported")
 
             if !isConnected {
                 Divider()
                 HStack {
-                    Spacer()
+                    FormCaption("Forgetting removes this screen's edited settings. It comes back with default settings when reconnected.")
                     Button("Forget Screen") {
                         store.forgetScreen(withKey: screen.key)
                     }
@@ -206,13 +141,57 @@ struct ScreenSection: View {
     }
 }
 
-struct ScreenProfileEditor: View {
+private struct VideoProfileSection: View {
+    let screen: DisplayScreenInfo
+
+    @ObservedObject private var store = ScreenProfileStore.shared
+    /// Network profile shown; nil follows the active one.
+    @SwiftUI.State private var shownNetwork: NetworkProfile?
+
+    var body: some View {
+        let network = shownNetwork ?? store.activeNetwork
+        let isCustomized = store.isCustomized(screen: screen, network: network)
+        let profile = Binding(
+            get: { store.profile(forScreen: screen, network: network) },
+            set: { store.setProfile($0, forScreen: screen, network: network) }
+        )
+
+        FormSection(title: "Video") {
+            Picker("", selection: Binding(get: { network }, set: { shownNetwork = $0 })) {
+                ForEach(NetworkProfile.allCases) { network in
+                    Text(network.title).tag(network)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            FormCaption(network == store.activeNetwork
+                        ? "\(network.title) is the active network profile: this profile is used now."
+                        : "Used when the active network profile is \(network.title).")
+
+            Divider()
+
+            VideoProfileEditor(screen: screen, profile: profile)
+
+            Divider()
+
+            HStack {
+                FormCaption(isCustomized ? "Edited for this screen." : "Default, adapted to this screen.")
+                Button("Reset to Default") {
+                    store.resetProfile(forScreen: screen, network: network)
+                }
+                .disabled(!isCustomized)
+            }
+        }
+        .onChange(of: screen.key) { _ in
+            shownNetwork = nil
+        }
+    }
+}
+
+private struct VideoProfileEditor: View {
     let screen: DisplayScreenInfo
     @Binding var profile: StreamProfile
-    let isCustomized: Bool
-    /// The profile is the one in use for the active network profile.
-    let isActive: Bool
-    let onReset: () -> Void
 
     var body: some View {
         FormCell(title: "Resolution", contentWidth: 0, content: {
@@ -224,7 +203,7 @@ struct ScreenProfileEditor: View {
                 )
                 Menu("Presets") {
                     ForEach(screen.resolutionPresets, id: \.label) { preset in
-                        Button("\(preset.label) — \(preset.width)×\(preset.height)") {
+                        Button("\(preset.label) (\(preset.width)×\(preset.height))") {
                             profile.width = preset.width
                             profile.height = preset.height
                         }
@@ -235,29 +214,35 @@ struct ScreenProfileEditor: View {
         })
 
         if screen.resolutionCoversNotch(width: profile.width, height: profile.height) {
-            Text("Full screen covers the notch area at this resolution.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            FormCaption("Full screen covers the notch area at this resolution.")
         }
 
         Divider()
 
-        FormCell(title: "FPS", contentWidth: 100, content: {
+        FormCell(title: "Frame Rate", contentWidth: FormLayout.pickerWidth, content: {
             Picker("", selection: $profile.fps) {
                 ForEach(fpsChoices, id: \.self) { fps in
-                    Text("\(fps)").tag(fps)
+                    Text("\(fps) FPS").tag(fps)
                 }
             }
         })
 
         Divider()
 
-        VStack(alignment: .leading) {
-            Text("Bitrate: \(profile.bitrateDescription)")
-                .availableMonospacedDigit()
+        VStack(spacing: 4) {
+            ValueCell(title: "Bitrate", value: profile.bitrateDescription)
             Slider(value: bitrateStepBinding, in: 0...Float(StreamProfile.bitrateStepsMbps.count - 1), step: 1)
         }
+
+        Divider()
+
+        FormCell(title: "Video Codec", contentWidth: FormLayout.pickerWidth, content: {
+            Picker("", selection: $profile.hevc) {
+                Text("H.264").tag(false)
+                Text("H.265 (HEVC)").tag(true)
+            }
+            .disabled(profile.hdr)
+        })
 
         Divider()
 
@@ -270,38 +255,12 @@ struct ScreenProfileEditor: View {
                     if newValue { profile.hevc = true }
                 }
             ))
-        } else {
-            FormCell(title: "HDR", contentWidth: 0, content: {
-                Text("Not supported by this screen")
-                    .foregroundColor(.secondary)
-            })
-        }
-
-        Divider()
-
-        FormCell(title: "Video Codec", contentWidth: 100, content: {
-            Picker("", selection: $profile.hevc) {
-                Text("H.264").tag(false)
-                Text("H.265").tag(true)
+            if profile.hdr {
+                FormCaption("HDR streams use H.265.")
             }
-            .disabled(profile.hdr)
-        })
-
-        Divider()
-
-        HStack {
-            Text(captionText)
-                .font(.caption)
-                .foregroundColor(.secondary)
-            Spacer()
-            Button("Reset to Default", action: onReset)
-                .disabled(!isCustomized)
+        } else {
+            ValueCell(title: "HDR", value: "Not supported by this screen")
         }
-    }
-
-    private var captionText: String {
-        let state = isCustomized ? "Edited" : "Default for this screen"
-        return isActive ? "\(state) · In use" : state
     }
 
     private var fpsChoices: [Int] {
@@ -335,28 +294,41 @@ struct ScreenProfileEditor: View {
     }
 }
 
+private struct AudioSection: View {
+    let screen: DisplayScreenInfo
+
+    @ObservedObject private var store = ScreenProfileStore.shared
+
+    var body: some View {
+        let audio = Binding(
+            get: { store.audio(forScreen: screen) },
+            set: { store.setAudio($0, forScreen: screen) }
+        )
+
+        FormSection(title: "Audio") {
+            ToggleCell(title: "Play Sound on Host", boolBinding: audio.playAudioOnHost)
+
+            Divider()
+
+            VStack(spacing: 4) {
+                ValueCell(title: "Volume", value: "\(Int((audio.wrappedValue.volume * 100).rounded()))%")
+                HStack {
+                    Image(systemName: "speaker.fill")
+                        .foregroundColor(.secondary)
+                    Slider(value: audio.volume, in: 0...1)
+                    Image(systemName: "speaker.wave.3.fill")
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            FormCaption("Shared by every network profile of this screen.")
+        }
+    }
+}
+
 extension StreamProfile {
     var bitrateDescription: String {
         let mbps = bitrateKbps % 1000 == 0 ? "\(bitrateKbps / 1000)" : String(format: "%.1f", Double(bitrateKbps) / 1000)
         return "\(mbps) Mbps"
-    }
-}
-
-extension ResolvedDisplaySettings {
-    /// One-line description, for example "3024×1900 · 120 FPS · 80 Mbps · H.265 · HDR".
-    var summary: String {
-        var parts = [
-            "\(profile.width)×\(profile.height)",
-            "\(profile.fps) FPS",
-            profile.bitrateDescription,
-            profile.hevc || profile.hdr ? "H.265" : "H.264",
-        ]
-        if profile.hdr {
-            parts.append("HDR")
-        }
-        if coversNotch {
-            parts.append("Notch Area Included")
-        }
-        return parts.joined(separator: " · ")
     }
 }
