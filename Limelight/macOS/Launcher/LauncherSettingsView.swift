@@ -191,15 +191,15 @@ struct LauncherSettingsPanel: View {
     @ViewBuilder
     private var content: some View {
         switch section {
-        case .general: GeneralSettings()
-        case .machines: MachineSettings(model: model)
+        case .general: GeneralSettings(model: model)
+        case .machines: MachineSettings(model: model, companion: model.companion)
         case .streaming: StreamingSettings()
         case .controllers: MachineStreamSettings(model: model)
         case .shortcuts: ShortcutSettings()
         case .artwork: ArtworkSettings()
         case .library: LibrarySettings(model: model)
-        case .downloads: DownloadSettings()
-        case .launch: LaunchSettings(model: model)
+        case .downloads: DownloadSettings(model: model, companion: model.companion)
+        case .launch: LaunchSettings(model: model, companion: model.companion)
         }
     }
 }
@@ -388,6 +388,9 @@ struct MenuPicker: View {
 // MARK: - Sections
 
 private struct GeneralSettings: View {
+    @ObservedObject var model: GameLauncherModel
+    @AppStorage(LauncherNotifications.installFinishedKey) private var notifyInstallFinished = true
+    @AppStorage(LauncherNotifications.gameStartedKey) private var notifyGameStarted = false
     @SwiftUI.State private var openAtLogin = LoginItem.isEnabled
     @SwiftUI.State private var language = AppLanguage.current
     private let initialLanguage = AppLanguage.current
@@ -409,12 +412,24 @@ private struct GeneralSettings: View {
         }
 
         SettingsGroup(title: String(localized: "Notifications")) {
-            SettingsRow(title: String(localized: "When an installation finishes"), soon: true) {
-                LauncherSwitch(isOn: .constant(true))
+            SettingsRow(title: String(localized: "When an installation finishes"),
+                        hint: String(localized: "Installations started with Sunlight on the PC, while Moonlight is open")) {
+                LauncherSwitch(isOn: Binding(get: { notifyInstallFinished }, set: { newValue in
+                    notifyInstallFinished = newValue
+                    if newValue {
+                        LauncherNotifications.requestAuthorization()
+                    }
+                }))
             }
             RowDivider()
-            SettingsRow(title: String(localized: "When a game starts on the host"), soon: true) {
-                LauncherSwitch(isOn: .constant(false))
+            SettingsRow(title: String(localized: "When a game starts on the host"),
+                        hint: String(localized: "Games started on the PC itself, as Sunlight reports them")) {
+                LauncherSwitch(isOn: Binding(get: { notifyGameStarted }, set: { newValue in
+                    notifyGameStarted = newValue
+                    if newValue {
+                        LauncherNotifications.requestAuthorization()
+                    }
+                }))
             }
         }
 
@@ -432,6 +447,7 @@ private struct GeneralSettings: View {
 
 private struct MachineSettings: View {
     @ObservedObject var model: GameLauncherModel
+    @ObservedObject var companion: SunlightCompanion
     @AppStorage(LauncherPreferences.defaultHostKey) private var defaultHost = ""
 
     var body: some View {
@@ -483,13 +499,11 @@ private struct MachineSettings: View {
             }
         }
 
+        if model.hostID != nil {
+            SunlightSettings(model: model, companion: companion)
+        }
+
         SettingsGroup(title: String(localized: "Connection")) {
-            SettingsRow(title: String(localized: "Host agent port"),
-                        hint: String(localized: "For the service that will install games on the host"), soon: true) {
-                TextField("", text: .constant("47990"))
-                    .modifier(FieldBackground())
-            }
-            RowDivider()
             SettingsRow(title: String(localized: "Wake the machine automatically"),
                         hint: String(localized: "Sends a Wake-on-LAN packet when you play on a sleeping machine"), soon: true) {
                 LauncherSwitch(isOn: .constant(true))
@@ -499,6 +513,72 @@ private struct MachineSettings: View {
                 MenuPicker(options: [("30", "30 s")], selection: .constant("30"))
             }
         }
+    }
+}
+
+/// The current host's Sunlight companion: pairing and address.
+private struct SunlightSettings: View {
+    @ObservedObject var model: GameLauncherModel
+    @ObservedObject var companion: SunlightCompanion
+    @SwiftUI.State private var address = ""
+    @SwiftUI.State private var invalidAddress = false
+
+    var body: some View {
+        SettingsGroup(title: String(localized: "Sunlight on \(model.hostLabel)")) {
+            SettingsRow(title: String(localized: "Companion"), hint: statusHint) {
+                HStack(spacing: 8) {
+                    if companion.isPaired {
+                        if case .unreachable = companion.status {
+                            SmallButton(title: String(localized: "Try Again"), height: 30) {
+                                companion.connect()
+                            }
+                        }
+                        SmallButton(title: String(localized: "Forget"), height: 30) {
+                            companion.forget()
+                        }
+                        .help(Text("Forget the pairing on this Mac and on the PC"))
+                    } else {
+                        SmallButton(title: String(localized: "Pair…"), height: 30) {
+                            model.settingsOpen = false
+                            model.openPairing()
+                        }
+                        .disabled(companion.status != .found)
+                    }
+                }
+            }
+            RowDivider()
+            SettingsRow(title: String(localized: "Address"),
+                        hint: invalidAddress ? String(localized: "Type an address such as 192.168.1.10 or pc.local:47900")
+                            : String(localized: "Found automatically on the local network; type one for a PC on another network")) {
+                HStack(spacing: 8) {
+                    TextField(companion.advertisement?.endpoint?.description ?? String(localized: "Automatic"), text: $address, onCommit: save)
+                        .modifier(FieldBackground())
+                    SmallButton(title: address.isEmpty && companion.record?.isManual == true ? String(localized: "Use Automatic") : String(localized: "Save"), height: 30, action: save)
+                        .disabled(address.isEmpty && companion.record?.isManual != true)
+                }
+            }
+        }
+        .onAppear {
+            address = companion.record?.isManual == true ? companion.record?.endpoint?.description ?? "" : ""
+        }
+    }
+
+    private var statusHint: String {
+        var text = SunlightStatusText.text(companion)
+        if let name = companion.serverName, companion.isPaired {
+            text = "\(name) · \(text)"
+        }
+        if case .unreachable(let reason) = companion.status, !reason.isEmpty {
+            text += " (\(reason))"
+        }
+        if companion.status == .notFound {
+            text += " · " + String(localized: "Install Sunlight on the PC to install games and see their details from this Mac")
+        }
+        return text
+    }
+
+    private func save() {
+        invalidAddress = !companion.setManualAddress(address)
     }
 }
 
@@ -636,12 +716,13 @@ private struct ArtworkSettings: View {
     private func reloadArtwork() {
         Task {
             await SteamGridDBService.shared.clearCache()
+            await SunlightImageCache.shared.clear()
             await MainActor.run { refreshCacheSize() }
         }
     }
 
     private func refreshCacheSize() {
-        cacheSize = SteamGridDBService.shared.cacheSize()
+        cacheSize = SteamGridDBService.shared.cacheSize() + SunlightImageCache.shared.size()
     }
 }
 
@@ -649,6 +730,7 @@ private struct LibrarySettings: View {
     @ObservedObject var model: GameLauncherModel
     @AppStorage(LauncherPreferences.refreshMinutesKey) private var refreshMinutes = 5
     @AppStorage(LauncherPreferences.sortKey) private var sort = LauncherPreferences.Sort.recent.rawValue
+    @AppStorage(LauncherPreferences.showsAvailableKey) private var showsAvailable = true
 
     var body: some View {
         SettingsGroup(title: String(localized: "Refreshing")) {
@@ -663,15 +745,20 @@ private struct LibrarySettings: View {
         }
 
         SettingsGroup(title: String(localized: "Display")) {
-            SettingsRow(title: String(localized: "Show games available to install"), soon: true) {
-                LauncherSwitch(isOn: .constant(true))
+            SettingsRow(title: String(localized: "Show games available to install"),
+                        hint: String(localized: "In All, the games Sunlight can install on the PC")) {
+                LauncherSwitch(isOn: Binding(get: { showsAvailable }, set: { newValue in
+                    showsAvailable = newValue
+                    model.resort()
+                }))
             }
             RowDivider()
             SettingsRow(title: String(localized: "Sort games")) {
                 LauncherSegmented(options: [
                     SegmentOption(id: LauncherPreferences.Sort.recent.rawValue, title: String(localized: "Recent")),
                     SegmentOption(id: LauncherPreferences.Sort.name.rawValue, title: String(localized: "A–Z")),
-                    SegmentOption(id: "size", title: String(localized: "Size"), available: false),
+                    SegmentOption(id: LauncherPreferences.Sort.size.rawValue, title: String(localized: "Size"),
+                                  available: model.companion.isConnected || sort == LauncherPreferences.Sort.size.rawValue),
                 ], selection: Binding(get: { sort }, set: { newValue in
                     sort = newValue
                     model.resort()
@@ -690,11 +777,27 @@ private struct LibrarySettings: View {
 }
 
 private struct DownloadSettings: View {
+    @ObservedObject var model: GameLauncherModel
+    @ObservedObject var companion: SunlightCompanion
+    @SwiftUI.State private var library = ""
+
+    /// Folders Sunlight can install into, for stores that let the Mac choose.
+    private var choices: [SunlightLibrary] {
+        companion.libraries.filter { library in
+            library.error == nil && library.provider.map { companion.provider($0)?.can("install_library") ?? false } ?? false
+        }
+    }
+
     var body: some View {
         SettingsGroup(title: String(localized: "Installation")) {
-            SettingsRow(title: String(localized: "Installation folder"), hint: String(localized: "On the selected machine"), soon: true) {
-                TextField("", text: .constant("D:\\Games"))
-                    .modifier(FieldBackground())
+            SettingsRow(title: String(localized: "Installation folder"), hint: folderHint, soon: choices.isEmpty) {
+                MenuPicker(options: [("", String(localized: "The store's default"))] + choices.map { ($0.path, $0.label?.nonEmpty ?? $0.path) },
+                           selection: Binding(get: { library }, set: { newValue in
+                               library = newValue
+                               if let hostID = model.hostID {
+                                   UserDefaults.standard.set(newValue.nonEmpty, forKey: LauncherPreferences.installLibraryKey(hostID: hostID))
+                               }
+                           }))
             }
             RowDivider()
             SettingsRow(title: String(localized: "Simultaneous installations"), soon: true) {
@@ -718,18 +821,72 @@ private struct DownloadSettings: View {
                 }
             }
         }
+        .onAppear {
+            library = model.hostID.flatMap { LauncherPreferences.installLibrary(hostID: $0) } ?? ""
+        }
 
         SettingsGroup(title: String(localized: "Updates")) {
             SettingsRow(title: String(localized: "Update games automatically"), hint: String(localized: "When no game is running"), soon: true) {
                 LauncherSwitch(isOn: .constant(true))
             }
         }
+
+        if !companion.libraries.isEmpty {
+            SettingsGroup(title: String(localized: "Libraries on \(model.hostLabel)")) {
+                ForEach(Array(companion.libraries.enumerated()), id: \.offset) { index, library in
+                    if index > 0 {
+                        RowDivider()
+                    }
+                    SettingsRow(title: library.label?.nonEmpty ?? library.path, hint: libraryHint(library)) {
+                        if let total = library.totalBytes, total > 0 {
+                            ProgressBar(fraction: Double(total - (library.freeBytes ?? 0)) / Double(total))
+                                .frame(width: 140)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var folderHint: String {
+        if !companion.isConnected {
+            return String(localized: "Needs Sunlight on the PC")
+        }
+        if choices.isEmpty {
+            return String(localized: "The PC's stores don't let Sunlight choose the folder yet")
+        }
+        return String(localized: "For games installed from this Mac")
+    }
+
+    private func libraryHint(_ library: SunlightLibrary) -> String {
+        var parts: [String] = []
+        if library.label?.nonEmpty != nil {
+            parts.append(library.path)
+        }
+        if let provider = library.provider {
+            parts.append(companion.provider(provider)?.name?.nonEmpty ?? provider.capitalized)
+        }
+        if let games = library.games {
+            parts.append(games == 1 ? String(localized: "1 game") : String(localized: "\(games) games"))
+        }
+        if let used = library.usedBytes, used > 0 {
+            parts.append(String(localized: "\(SunlightFormat.bytes(used)) used by games"))
+        }
+        if let free = library.freeBytes, let total = library.totalBytes, total > 0 {
+            parts.append(String(localized: "\(SunlightFormat.bytes(free)) free of \(SunlightFormat.bytes(total))"))
+        }
+        if let error = library.error {
+            parts.append(error)
+        }
+        return parts.joined(separator: " · ")
     }
 }
 
 private struct LaunchSettings: View {
     @ObservedObject var model: GameLauncherModel
+    @ObservedObject var companion: SunlightCompanion
     @AppStorage(LauncherPreferences.quitRunningGameKey) private var quitRunningGame = false
+    @AppStorage(LauncherPreferences.launchTimeoutKey) private var launchTimeout = 120
 
     var body: some View {
         SettingsGroup(title: String(localized: "Launching")) {
@@ -742,8 +899,17 @@ private struct LaunchSettings: View {
                 LauncherSwitch(isOn: .constant(true))
             }
             RowDivider()
-            SettingsRow(title: String(localized: "Give up launching after"), soon: true) {
-                MenuPicker(options: [("60", "60 s")], selection: .constant("60"))
+            SettingsRow(title: String(localized: "Give up launching after"),
+                        hint: companion.has("launch_options") ? String(localized: "For games started through Sunlight, when the stream doesn't open")
+                            : String(localized: "Needs a newer Sunlight on the PC"),
+                        soon: !companion.has("launch_options")) {
+                MenuPicker(options: [
+                    ("30", "30 s"),
+                    ("60", "1 min"),
+                    ("120", "2 min"),
+                    ("300", "5 min"),
+                    ("600", "10 min"),
+                ], selection: Binding(get: { String(launchTimeout) }, set: { launchTimeout = Int($0) ?? 120 }))
             }
         }
     }
