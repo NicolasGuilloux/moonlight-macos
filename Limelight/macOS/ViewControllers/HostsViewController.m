@@ -7,13 +7,8 @@
 //
 
 #import "HostsViewController.h"
-#import "HostCell.h"
-#import "HostCellView.h"
-#import "HostsViewControllerDelegate.h"
 #import "AppsViewController.h"
 #import "AlertPresenter.h"
-#import "NSWindow+Moonlight.h"
-#import "NSCollectionView+Moonlight.h"
 #import "Helpers.h"
 #import "NavigatableAlertView.h"
 
@@ -27,17 +22,25 @@
 #import "PairManager.h"
 #import "WakeOnLanManager.h"
 
-@interface HostsViewController () <NSCollectionViewDataSource, NSCollectionViewDelegate, NSSearchFieldDelegate, NSControlTextEditingDelegate, HostsViewControllerDelegate, DiscoveryCallback, PairCallback, NSMenuItemValidation>
-@property (nonatomic, strong) NSArray<TemporaryHost *> *hosts;
+/// Host UUIDs, most recently shown first.
+static NSString *const RecentHostsKey = @"recentHostUUIDs";
+
+@interface HostsViewController () <NSControlTextEditingDelegate, DiscoveryCallback, PairCallback>
+@property (nonatomic, strong, readwrite) NSArray<TemporaryHost *> *hosts;
 @property (nonatomic, strong) TemporaryHost *selectedHost;
 @property (nonatomic, strong) NSAlert *pairAlert;
 @property (nonatomic, strong) NSAlert *addHostManuallyAlert;
 
-@property (nonatomic, strong) NSArray *hostList;
-@property (nonatomic) NSSearchField *getSearchField;
-
 @property (nonatomic, strong) NSOperationQueue *opQueue;
 @property (nonatomic, strong) DiscoveryManager *discMan;
+
+@property (nonatomic, strong) AppsViewController *appsVC;
+/// Once the user picks a host, the launcher stays on it instead of switching to another available host.
+@property (nonatomic) BOOL userChoseHost;
+@property (nonatomic) BOOL streaming;
+/// Discovery updates host states in place without telling anyone, so they're checked with a timer.
+@property (nonatomic, strong) NSTimer *stateTimer;
+@property (nonatomic, copy) NSString *stateSignature;
 
 @end
 
@@ -47,83 +50,260 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    
-    self.collectionView.dataSource = self;
-    self.collectionView.delegate = self;
-    [self.collectionView registerNib:[[NSNib alloc] initWithNibNamed:@"HostCell" bundle:nil] forItemWithIdentifier:@"HostCell"];
 
     self.hosts = [NSArray array];
-    
+
     [self prepareDiscovery];
 }
 
-- (void)viewWillAppear {
-    [super viewWillAppear];
-    
-    self.parentViewController.title = @"Moonlight";
-    self.parentViewController.view.window.subtitle = [Helpers versionNumberString];
+- (void)start {
+    if (self.appsVC != nil) {
+        return;
+    }
+    [self showAppsForHost:[self preferredHostRequiringOnline:NO]];
 
-    [self.parentViewController.view.window moonlight_toolbarItemForAction:@selector(addHostButtonClicked:)].enabled = YES;
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wundeclared-selector"
-    [self.parentViewController.view.window moonlight_toolbarItemForAction:@selector(backButtonClicked:)].enabled = NO;
-#pragma clang diagnostic pop
-    
-    self.getSearchField.delegate = self;
-    self.getSearchField.placeholderString = @"Search Hosts";
-}
-
-- (void)viewDidAppear {
-    [super viewDidAppear];
-    
     [self.discMan startDiscovery];
-}
 
-- (void)viewDidDisappear {
-    [super viewDidDisappear];
-    
-    [self.discMan stopDiscovery];
-}
-
-- (BOOL)becomeFirstResponder {
-    [self.view.window makeFirstResponder:self.collectionView];
-    return [super becomeFirstResponder];
-}
-
-- (void)transitionToAppsVCWithHost:(TemporaryHost *)host {
-    AppsViewController *appsVC = [self.storyboard instantiateControllerWithIdentifier:@"appsVC"];
-    appsVC.host = host;
-    appsVC.hostsVC = self;
-    
-    [self.parentViewController addChildViewController:appsVC];
-    [self.parentViewController.view addSubview:appsVC.view];
-    
-    appsVC.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    appsVC.view.frame = self.view.bounds;
-    
-    [SettingsClass loadMoonlightSettingsFor:host.uuid];
-    
-    [self.parentViewController.view.window makeFirstResponder:nil];
-
-    [self.parentViewController transitionFromViewController:self toViewController:appsVC options:NSViewControllerTransitionSlideLeft completionHandler:^{
-        [self.parentViewController.view.window makeFirstResponder:appsVC];
+    __weak typeof(self) weakSelf = self;
+    self.stateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
+        [weakSelf checkHostStates];
     }];
 }
 
+- (NSWindow *)window {
+    return self.parentViewController.view.window;
+}
 
-#pragma mark - NSResponder
+- (void)showAppsForHost:(TemporaryHost *)host {
+    NSViewController *container = self.parentViewController;
+    AppsViewController *oldAppsVC = self.appsVC;
+    if (oldAppsVC != nil && oldAppsVC.host == host) {
+        [oldAppsVC retryLoadingApps];
+        return;
+    }
 
-- (BOOL)validateMenuItem:(NSMenuItem *)menuItem {
-    // Forward validate to collectionView, because for some reason it doesn't get called
-    // automatically by the system when expected (even though it's firstResponder).
-    return [self.collectionView validateMenuItem:menuItem];
+    if (host != nil) {
+        [self rememberHost:host];
+        [SettingsClass loadMoonlightSettingsFor:host.uuid];
+    }
+
+    AppsViewController *appsVC = [self.storyboard instantiateControllerWithIdentifier:@"appsVC"];
+    appsVC.host = host;
+    appsVC.hostsVC = self;
+    self.appsVC = appsVC;
+
+    [container addChildViewController:appsVC];
+    appsVC.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    appsVC.view.frame = container.view.bounds;
+
+    if (oldAppsVC == nil) {
+        [container.view addSubview:appsVC.view];
+        [self.window makeFirstResponder:appsVC];
+    } else {
+        [oldAppsVC tearDown];
+        [self.window makeFirstResponder:nil];
+        [container transitionFromViewController:oldAppsVC toViewController:appsVC options:NSViewControllerTransitionCrossfade completionHandler:^{
+            [oldAppsVC.view removeFromSuperview];
+            [oldAppsVC removeFromParentViewController];
+            [self.window makeFirstResponder:appsVC];
+        }];
+    }
+}
+
+
+#pragma mark - Choosing a Host
+
+- (void)rememberHost:(TemporaryHost *)host {
+    if (host.uuid.length == 0) {
+        return;
+    }
+    NSMutableArray<NSString *> *uuids = [[[NSUserDefaults standardUserDefaults] stringArrayForKey:RecentHostsKey] mutableCopy] ?: [NSMutableArray array];
+    [uuids removeObject:host.uuid];
+    [uuids insertObject:host.uuid atIndex:0];
+    if (uuids.count > 20) {
+        [uuids removeObjectsInRange:NSMakeRange(20, uuids.count - 20)];
+    }
+    [[NSUserDefaults standardUserDefaults] setObject:uuids forKey:RecentHostsKey];
+}
+
+/// Hosts by name, for the menu.
+- (NSArray<TemporaryHost *> *)sortedHosts {
+    @synchronized (self.hosts) {
+        return [self.hosts sortedArrayUsingSelector:@selector(compareName:)];
+    }
+}
+
+/// The most recently shown paired host, online if required, falling back to other paired hosts by name.
+- (TemporaryHost *)preferredHostRequiringOnline:(BOOL)requireOnline {
+    NSArray<NSString *> *recent = [[NSUserDefaults standardUserDefaults] stringArrayForKey:RecentHostsKey] ?: @[];
+    NSArray<TemporaryHost *> *byRecency = [[self sortedHosts] sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(TemporaryHost *a, TemporaryHost *b) {
+        NSUInteger indexA = a.uuid != nil ? [recent indexOfObject:a.uuid] : NSNotFound;
+        NSUInteger indexB = b.uuid != nil ? [recent indexOfObject:b.uuid] : NSNotFound;
+        if (indexA == indexB) {
+            return NSOrderedSame;
+        }
+        return indexA < indexB ? NSOrderedAscending : NSOrderedDescending;
+    }];
+    for (TemporaryHost *host in byRecency) {
+        if (host.pairState == PairStatePaired && (!requireOnline || host.state == StateOnline)) {
+            return host;
+        }
+    }
+    return nil;
+}
+
+/// Until the user picks a host, moves the launcher to an available host when the shown one is offline.
+- (void)autoSelectHostIfNeeded {
+    if (self.userChoseHost || self.streaming || self.appsVC.isStreaming) {
+        return;
+    }
+    TemporaryHost *current = self.appsVC.host;
+    if (current != nil && current.pairState == PairStatePaired && current.state != StateOffline) {
+        return;
+    }
+    TemporaryHost *candidate = [self preferredHostRequiringOnline:YES];
+    if (candidate == nil && current == nil) {
+        candidate = [self preferredHostRequiringOnline:NO];
+    }
+    if (candidate != nil && candidate != current) {
+        [self showAppsForHost:candidate];
+    }
+}
+
+- (void)checkHostStates {
+    NSMutableString *signature = [NSMutableString string];
+    for (TemporaryHost *host in [self sortedHosts]) {
+        [signature appendFormat:@"%@:%d:%d:%@|", host.uuid, host.state, host.pairState, host.activeAddress];
+    }
+    if ([signature isEqualToString:self.stateSignature ?: @""]) {
+        return;
+    }
+    self.stateSignature = signature;
+    [self hostsDidChange];
+}
+
+- (void)hostsDidChange {
+    [self autoSelectHostIfNeeded];
+    [self.appsVC hostsDidChange];
+}
+
+/// Opens a host the user picked: shows its games, pairs it, or offers to wake it.
+- (void)openHost:(TemporaryHost *)host {
+    self.userChoseHost = YES;
+    self.selectedHost = host;
+
+    if (host.pairState == PairStatePaired) {
+        [self showAppsForHost:host];
+    } else if (host.state == StateOnline) {
+        [self setupPairing:host];
+    } else {
+        [self handleOfflineHost:host];
+    }
+}
+
+
+#pragma mark - Host Menu
+
+- (NSMenu *)hostMenu {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@""];
+    menu.autoenablesItems = NO;
+    TemporaryHost *current = self.appsVC.host;
+    BOOL canSwitch = !self.appsVC.isStreaming;
+
+    NSArray<TemporaryHost *> *hosts = [self sortedHosts];
+    if (hosts.count == 0) {
+        NSMenuItem *none = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"No Hosts", @"Host menu, when no host was added") action:nil keyEquivalent:@""];
+        none.enabled = NO;
+        [menu addItem:none];
+    }
+    for (TemporaryHost *host in hosts) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:host.name action:@selector(hostMenuItemClicked:) keyEquivalent:@""];
+        item.target = self;
+        item.representedObject = host;
+        item.state = host == current ? NSControlStateValueOn : NSControlStateValueOff;
+        item.enabled = canSwitch || host == current;
+        item.image = [NSImage imageWithSystemSymbolName:host.state == StateOnline ? @"desktopcomputer" : @"moon.zzz" accessibilityDescription:nil];
+        NSString *status = [HostsViewController statusForHost:host];
+        if (@available(macOS 14.0, *)) {
+            item.subtitle = status;
+        } else {
+            item.title = [NSString stringWithFormat:@"%@ — %@", host.name, status];
+        }
+        [menu addItem:item];
+    }
+
+    [menu addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *addItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"Add Host…", @"Host menu") action:@selector(addHostMenuItemClicked:) keyEquivalent:@""];
+    addItem.target = self;
+    addItem.image = [NSImage imageWithSystemSymbolName:@"plus" accessibilityDescription:nil];
+    [menu addItem:addItem];
+
+    if (current != nil) {
+        [menu addItem:[NSMenuItem separatorItem]];
+
+        NSMenuItem *header = [[NSMenuItem alloc] initWithTitle:current.name action:nil keyEquivalent:@""];
+        header.enabled = NO;
+        if (@available(macOS 14.0, *)) {
+            header = [NSMenuItem sectionHeaderWithTitle:current.name];
+        }
+        [menu addItem:header];
+
+        NSMenuItem *hiddenItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"Show Hidden Games", @"Host menu") action:@selector(showHiddenAppsMenuItemClicked:) keyEquivalent:@""];
+        hiddenItem.target = self;
+        hiddenItem.representedObject = current;
+        hiddenItem.state = current.showHiddenApps ? NSControlStateValueOn : NSControlStateValueOff;
+        [menu addItem:hiddenItem];
+
+        NSMenuItem *wakeItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"Wake Host", @"Host menu") action:@selector(wakeMenuItemClicked:) keyEquivalent:@""];
+        wakeItem.target = self;
+        wakeItem.representedObject = current;
+        wakeItem.enabled = current.state != StateOnline;
+        wakeItem.image = [NSImage imageWithSystemSymbolName:@"power" accessibilityDescription:nil];
+        [menu addItem:wakeItem];
+
+        NSMenuItem *removeItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"Remove Host…", @"Host menu") action:@selector(removeHostMenuItemClicked:) keyEquivalent:@""];
+        removeItem.target = self;
+        removeItem.representedObject = current;
+        removeItem.enabled = canSwitch;
+        removeItem.image = [NSImage imageWithSystemSymbolName:@"trash" accessibilityDescription:nil];
+        [menu addItem:removeItem];
+    }
+
+    return menu;
+}
+
++ (NSString *)statusForHost:(TemporaryHost *)host {
+    if (host.state == StateOffline) {
+        return NSLocalizedString(@"Offline", @"Host status");
+    }
+    if (host.state == StateUnknown) {
+        return NSLocalizedString(@"Connecting…", @"Host status");
+    }
+    if (host.pairState != PairStatePaired) {
+        return NSLocalizedString(@"Not Paired", @"Host status");
+    }
+    return host.activeAddress ?: NSLocalizedString(@"Online", @"Host status");
 }
 
 
 #pragma mark - Actions
 
-- (IBAction)wakeMenuItemClicked:(NSMenuItem *)sender {
-    TemporaryHost *host = [self getHostFromMenuItem:sender];
+- (void)hostMenuItemClicked:(NSMenuItem *)sender {
+    TemporaryHost *host = sender.representedObject;
+    if (host != nil) {
+        [self openHost:host];
+    }
+}
+
+- (void)addHostMenuItemClicked:(NSMenuItem *)sender {
+    [self addHost];
+}
+
+- (void)wakeMenuItemClicked:(NSMenuItem *)sender {
+    [self wakeHost:sender.representedObject];
+}
+
+- (void)wakeHost:(TemporaryHost *)host {
     if (host != nil) {
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
             [WakeOnLanManager wakeHost:host];
@@ -131,169 +311,118 @@
     }
 }
 
-- (IBAction)removeHostMenuItemClicked:(NSMenuItem *)sender {
-    TemporaryHost *host = [self getHostFromMenuItem:sender];
-    if (host != nil) {
-        [self.discMan removeHostFromDiscovery:host];
-        DataManager* dataMan = [[DataManager alloc] init];
-        [dataMan removeHost:host];
-        self.hosts = [self.hosts filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id  _Nullable evaluatedObject, NSDictionary<NSString *,id> * _Nullable bindings) {
+- (void)removeHostMenuItemClicked:(NSMenuItem *)sender {
+    TemporaryHost *host = sender.representedObject;
+    if (host == nil) {
+        return;
+    }
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.alertStyle = NSAlertStyleWarning;
+    alert.messageText = [NSString stringWithFormat:NSLocalizedString(@"Remove “%@”?", @"Remove host confirmation"), host.name];
+    alert.informativeText = NSLocalizedString(@"You'll need to pair with it again to stream from it.", @"Remove host confirmation");
+    [alert addButtonWithTitle:NSLocalizedString(@"Remove", @"Remove host confirmation button")];
+    [alert addButtonWithTitle:NSLocalizedString(@"Cancel", nil)];
+    alert.buttons.firstObject.hasDestructiveAction = YES;
+    [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse returnCode) {
+        if (returnCode == NSAlertFirstButtonReturn) {
+            [self removeHost:host];
+        }
+    }];
+}
+
+- (void)removeHost:(TemporaryHost *)host {
+    [self.discMan removeHostFromDiscovery:host];
+    DataManager* dataMan = [[DataManager alloc] init];
+    [dataMan removeHost:host];
+    @synchronized (self.hosts) {
+        self.hosts = [self.hosts filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id evaluatedObject, NSDictionary<NSString *,id> *bindings) {
             return evaluatedObject != host;
         }]];
-        [self updateHosts];
     }
+    if (self.appsVC.host == host) {
+        // Show another host, as at launch.
+        self.userChoseHost = NO;
+        [self showAppsForHost:[self preferredHostRequiringOnline:YES] ?: [self preferredHostRequiringOnline:NO]];
+    }
+    [self hostsDidChange];
 }
 
-- (IBAction)showHiddenAppsMenuItemClicked:(NSMenuItem *)sender {
-    TemporaryHost *host = [self getHostFromMenuItem:sender];
+- (void)showHiddenAppsMenuItemClicked:(NSMenuItem *)sender {
+    TemporaryHost *host = sender.representedObject;
     if (host != nil) {
-        if (sender.state == NSControlStateValueOn) {
-            sender.state = NSControlStateValueOff;
-            host.showHiddenApps = NO;
-        } else {
-            sender.state = NSControlStateValueOn;
-            host.showHiddenApps = YES;
-        }
+        host.showHiddenApps = !host.showHiddenApps;
+        [self.appsVC reloadAppList];
     }
 }
 
-- (IBAction)open:(NSMenuItem *)sender {
-    TemporaryHost *host = [self getHostFromMenuItem:sender];
-    if (host == nil) {
-        if (self.collectionView.selectionIndexes.count != 0) {
-            host = self.hosts[self.collectionView.selectionIndexes.firstIndex];
-        }
-    }
-    [self openHost:host];
-}
-
-- (IBAction)addHostButtonClicked:(id)sender {
+- (void)addHost {
     NSAlert *alert = [[NSAlert alloc] init];
-    
+
     alert.alertStyle = NSAlertStyleInformational;
-    alert.messageText = @"Add Host Manually";
-    alert.informativeText = @"If Moonlight doesn't find your local gaming PC automatically,\nenter the IP address of your PC";
+    alert.messageText = NSLocalizedString(@"Add Host Manually", @"Add host alert");
+    alert.informativeText = NSLocalizedString(@"If Moonlight doesn't find your gaming PC automatically, enter its IP address.", @"Add host alert");
 
     NSTextField *inputField = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 200, 24)];
     inputField.identifier = @"addHostField";
-    inputField.placeholderString = @"IP address";
+    inputField.placeholderString = NSLocalizedString(@"IP address", @"Add host alert");
     inputField.delegate = self;
     [alert setAccessoryView:inputField];
 
-    [alert addButtonWithTitle:@"Add"];
-    [alert addButtonWithTitle:@"Cancel"];
-    
+    [alert addButtonWithTitle:NSLocalizedString(@"Add", @"Add host alert button")];
+    [alert addButtonWithTitle:NSLocalizedString(@"Cancel", nil)];
+
     alert.buttons.firstObject.enabled = NO;
-    
-    [alert beginSheetModalForWindow:self.view.window completionHandler:^(NSModalResponse returnCode) {
+
+    NSWindow *window = self.window;
+    [alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse returnCode) {
         if (returnCode == NSAlertFirstButtonReturn) {
             [self addHostManuallyHandlerWithInputValue:inputField.stringValue];
         }
         self.addHostManuallyAlert = nil;
-        [self.view.window endSheet:alert.window];
+        [window endSheet:alert.window];
     }];
-    [alert.accessoryView becomeFirstResponder];
-    
+    [alert.window makeFirstResponder:inputField];
+
     self.addHostManuallyAlert = alert;
 }
 
 - (void)addHostManuallyHandlerWithInputValue:(NSString *)inputValue {
-    NSString* hostAddress = inputValue;
+    NSString* hostAddress = [inputValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
         [self.discMan discoverHost:hostAddress withCallback:^(TemporaryHost* host, NSString* error){
-            if (host != nil) {
-                dispatch_async(dispatch_get_main_queue(), ^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (host != nil) {
                     DataManager* dataMan = [[DataManager alloc] init];
                     [dataMan updateHost:host];
-                    self.hosts = [self.hosts arrayByAddingObject:host];
-                    [self updateHosts];
-                });
-            } else {
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    [AlertPresenter displayAlert:NSAlertStyleWarning title:@"Add Host Manually" message:error window:self.view.window completionHandler:nil];
-                });
-            }
+                    @synchronized (self.hosts) {
+                        if (![self.hosts containsObject:host]) {
+                            self.hosts = [self.hosts arrayByAddingObject:host];
+                        }
+                    }
+                    [self hostsDidChange];
+                    // A new host usually needs pairing.
+                    [self openHost:host];
+                } else {
+                    [AlertPresenter displayAlert:NSAlertStyleWarning title:NSLocalizedString(@"Add Host Manually", @"Add host alert") message:error window:self.window completionHandler:nil];
+                }
+            });
         }];
     });
 }
 
 
-#pragma mark - NSCollectionViewDataSource
-
-- (nonnull NSCollectionViewItem *)collectionView:(nonnull NSCollectionView *)collectionView itemForRepresentedObjectAtIndexPath:(nonnull NSIndexPath *)indexPath {
-    HostCell *item = [collectionView makeItemWithIdentifier:@"HostCell" forIndexPath:indexPath];
-    
-    TemporaryHost *host = self.hosts[indexPath.item];
-    item.hostName.stringValue = host.name;
-    item.host = host;
-    item.delegate = self;
-    
-    return item;
-}
-
-- (NSInteger)collectionView:(nonnull NSCollectionView *)collectionView numberOfItemsInSection:(NSInteger)section {
-    return self.hosts.count;
-}
-
-
-#pragma mark - NSCollectionViewDelegate
-
-- (void)collectionView:(NSCollectionView *)collectionView didSelectItemsAtIndexPaths:(NSSet<NSIndexPath *> *)indexPaths {
-}
-
-
-#pragma mark - NSSearchFieldDelegate, NSControlTextEditingDelegate
+#pragma mark - NSControlTextEditingDelegate
 
 - (void)controlTextDidChange:(NSNotification *)obj {
     NSControl *control = (NSControl *)(obj.object);
     if ([control.identifier isEqualToString:@"addHostField"]) {
-        self.addHostManuallyAlert.buttons.firstObject.enabled = control.stringValue.length != 0;
-    } else {
-        [self filterHostsByString:((NSTextField *)obj.object).stringValue];
+        NSString *value = [control.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        self.addHostManuallyAlert.buttons.firstObject.enabled = value.length != 0;
     }
-}
-
-
-#pragma mark - HostsViewControllerDelegate
-
-- (void)openHost:(TemporaryHost *)host {
-    self.selectedHost = host;
-    
-    if (host.state == StateOnline) {
-        if (host.pairState == PairStatePaired) {
-            [self transitionToAppsVCWithHost:host];
-        } else {
-            [self setupPairing:host];
-        }
-    } else {
-        [self handleOfflineHost:host];
-    }
-}
-
-- (void)didOpenContextMenu:(NSMenu *)menu forHost:(TemporaryHost *)host {
-    NSMenuItem *wakeMenuItem = [HostsViewController getMenuItemForIdentifier:@"wakeMenuItem" inMenu:menu];
-    NSMenuItem *showHiddenAppsMenuItem = [HostsViewController getMenuItemForIdentifier:@"showHiddenAppsMenuItem" inMenu:menu];
-    if (wakeMenuItem != nil) {
-        if (host.state == StateOnline) {
-            wakeMenuItem.enabled = NO;
-        }
-    }
-    showHiddenAppsMenuItem.state = host.showHiddenApps ? NSControlStateValueOn : NSControlStateValueOff;
 }
 
 
 #pragma mark - Helpers
-
-- (NSSearchField *)getSearchField {
-    return [self.parentViewController.view.window moonlight_searchFieldInToolbar];
-}
-
-- (TemporaryHost *)getHostFromMenuItem:(NSMenuItem *)item {
-    HostCellView *hostCellView = (HostCellView *)(item.menu.delegate);
-    HostCell *hostCell = (HostCell *)(hostCellView.delegate);
-    
-    return hostCell.host;
-}
 
 + (NSMenuItem *)getMenuItemForIdentifier:(NSString *)id inMenu:(NSMenu *)menu {
     for (NSMenuItem *item in menu.itemArray) {
@@ -301,7 +430,7 @@
             return item;
         }
     }
-    
+
     return nil;
 }
 
@@ -311,9 +440,9 @@
 - (void)prepareDiscovery {
     // Set up crypto
     [CryptoManager generateKeyPairUsingSSL];
-    
+
     self.opQueue = [[NSOperationQueue alloc] init];
-    
+
     [self retrieveSavedHosts];
     self.discMan = [[DiscoveryManager alloc] initWithHosts:self.hosts andCallback:self];
 }
@@ -322,9 +451,8 @@
     DataManager* dataMan = [[DataManager alloc] init];
     NSArray* hosts = [dataMan getHosts];
     @synchronized(self.hosts) {
-        // Sort the host list in alphabetical order
         self.hosts = [hosts sortedArrayUsingSelector:@selector(compareName:)];
-        
+
         // Initialize the non-persistent host state
         for (TemporaryHost* host in self.hosts) {
             if (host.activeAddress == nil) {
@@ -340,36 +468,30 @@
     }
 }
 
-- (void)updateHosts {
-    Log(LOG_I, @"Updating hosts...");
-    @synchronized (self.hosts) {
-        // Sort the host list in alphabetical order
-        self.hosts = [self.hosts sortedArrayUsingSelector:@selector(compareName:)];
-        self.hostList = self.hosts;
-        [self.collectionView moonlight_reloadDataKeepingSelection];
-    }
+- (void)streamDidStart {
+    self.streaming = YES;
+    [self.discMan stopDiscovery];
 }
 
-- (void)filterHostsByString:(NSString *)filterString {
-    NSPredicate *predicate;
-    if (filterString.length != 0) {
-        predicate = [NSPredicate predicateWithFormat:@"name CONTAINS[cd] %@", filterString];
-    } else {
-        predicate = [NSPredicate predicateWithValue:YES];
-    }
-    NSArray<TemporaryHost *> *filteredHosts = [self.hostList filteredArrayUsingPredicate:predicate];
-    self.hosts = [filteredHosts sortedArrayUsingSelector:@selector(compareName:)];
-
-    [self.collectionView reloadData];
+- (void)streamDidEnd {
+    self.streaming = NO;
+    [self.discMan startDiscovery];
 }
 
 
 #pragma mark - Host Operations
 
+- (void)pairHost:(TemporaryHost *)host {
+    if (host != nil) {
+        self.selectedHost = host;
+        [self setupPairing:host];
+    }
+}
+
 - (void)setupPairing:(TemporaryHost *)host {
     // Polling the server while pairing causes the server to screw up
     [self.discMan stopDiscoveryBlocking];
-    
+
     NSString *uniqueId = [IdManager getUniqueId];
     NSData *cert = [CryptoManager readCertFromFile];
 
@@ -382,30 +504,22 @@
     NSAlert *alert = [[NSAlert alloc] init];
 
     alert.alertStyle = NSAlertStyleInformational;
-    alert.messageText = [NSString stringWithFormat:@"%@ is offline, do you want to try and wake it?", host.name];
-    [alert addButtonWithTitle:@"Wake"];
-    [alert addButtonWithTitle:@"Cancel"];
+    alert.messageText = [NSString stringWithFormat:NSLocalizedString(@"%@ is offline. Do you want to try to wake it?", @"Offline host alert"), host.name];
+    [alert addButtonWithTitle:NSLocalizedString(@"Wake", @"Offline host alert button")];
+    [alert addButtonWithTitle:NSLocalizedString(@"Cancel", nil)];
 
+    NSView *parentView = self.parentViewController.view;
     NavigatableAlertView *alertView = [[NavigatableAlertView alloc] init];
     alertView.responder = alert.window;
-    [self.view addSubview:alertView];
-    [self.view.window makeFirstResponder:alertView];
-    
-    [alert beginSheetModalForWindow:self.view.window completionHandler:^(NSModalResponse returnCode) {
-        switch (returnCode) {
-            case NSAlertFirstButtonReturn:
-                [WakeOnLanManager wakeHost:host];
-    
-                [alertView removeFromSuperview];
-                [self.view.window makeFirstResponder:self];
-                break;
-            case NSAlertSecondButtonReturn:
-                [self.view.window endSheet:alert.window];
+    [parentView addSubview:alertView];
+    [self.window makeFirstResponder:alertView];
 
-                [alertView removeFromSuperview];
-                [self.view.window makeFirstResponder:self];
-                break;
+    [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse returnCode) {
+        if (returnCode == NSAlertFirstButtonReturn) {
+            [self wakeHost:host];
         }
+        [alertView removeFromSuperview];
+        [self.window makeFirstResponder:self.appsVC];
     }];
 }
 
@@ -419,10 +533,9 @@
             Log(LOG_D, @"Host: \n{\n\t name:%@ \n\t address:%@ \n\t localAddress:%@ \n\t externalAddress:%@ \n\t uuid:%@ \n\t mac:%@ \n\t pairState:%d \n\t online:%d \n\t activeAddress:%@ \n}", host.name, host.address, host.localAddress, host.externalAddress, host.uuid, host.mac, host.pairState, host.state, host.activeAddress);
         }
         @synchronized(self.hosts) {
-            self.hosts = hosts;
+            self.hosts = [hosts copy];
         }
-        
-        [self updateHosts];
+        [self hostsDidChange];
     });
 }
 
@@ -431,15 +544,17 @@
 
 - (void)startPairing:(NSString *)PIN {
     dispatch_async(dispatch_get_main_queue(), ^{
-        self.pairAlert = [AlertPresenter displayAlert:NSAlertStyleInformational title:[NSString stringWithFormat:@"Enter the following PIN on %@: %@", self.selectedHost.name, PIN] message:nil window:self.view.window completionHandler:nil];
+        NSString *title = [NSString stringWithFormat:NSLocalizedString(@"Enter the following PIN on %@: %@", @"Pairing alert"), self.selectedHost.name, PIN];
+        self.pairAlert = [AlertPresenter displayAlert:NSAlertStyleInformational title:title message:nil window:self.window completionHandler:nil];
     });
 }
 
 - (void)pairSuccessful:(NSData *)serverCert {
     dispatch_async(dispatch_get_main_queue(), ^{
         self.selectedHost.serverCert = serverCert;
-        
-        [self.view.window endSheet:self.pairAlert.window];
+
+        [self.window endSheet:self.pairAlert.window];
+        self.pairAlert = nil;
         [self.discMan startDiscovery];
         [self alreadyPaired];
     });
@@ -448,16 +563,20 @@
 - (void)pairFailed:(NSString*)message {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (self.pairAlert != nil) {
-            [self.view.window endSheet:self.pairAlert.window];
+            [self.window endSheet:self.pairAlert.window];
             self.pairAlert = nil;
         }
-        [AlertPresenter displayAlert:NSAlertStyleWarning title:[NSString stringWithFormat:@"Pairing Failed"] message:message window:self.view.window completionHandler:nil];
+        [AlertPresenter displayAlert:NSAlertStyleWarning title:NSLocalizedString(@"Pairing Failed", @"Pairing alert") message:message window:self.window completionHandler:nil];
         [self->_discMan startDiscovery];
     });
 }
 
 - (void)alreadyPaired {
-    [self transitionToAppsVCWithHost:self.selectedHost];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self.selectedHost.pairState = PairStatePaired;
+        [self showAppsForHost:self.selectedHost];
+        [self hostsDidChange];
+    });
 }
 
 @end

@@ -18,6 +18,17 @@
 @property (nonatomic, strong) TemporaryHost *host;
 @property (nonatomic, strong) HostsViewController *hostsVC;
 @property (weak) IBOutlet CollectionView *collectionView;
+/// While a stream window is open; the host can't change then.
+@property (nonatomic, readonly) BOOL isStreaming;
+
+/// After discovery changed a host's state, or the host list changed.
+- (void)hostsDidChange;
+/// After a setting that filters the games changed, such as showing hidden games.
+- (void)reloadAppList;
+/// Fetches the host's games again, after pairing or when the user asks.
+- (void)retryLoadingApps;
+/// Before the controller is replaced by one for another host.
+- (void)tearDown;
 
 @end
 

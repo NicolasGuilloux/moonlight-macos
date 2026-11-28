@@ -76,8 +76,12 @@ final class GameLauncherModel: ObservableObject {
     @Published var choosingArtwork = false
 
     // Header drawn over the artwork, in place of the window toolbar.
-    @Published var hostName = ""
-    @Published var hostAddress = ""
+    /// Nil before a host is chosen.
+    @Published var hostName: String?
+    @Published var hostStatus = ""
+    @Published var hostOnline = false
+    /// Shown instead of a game: no host, loading, offline, not paired or no games.
+    @Published var status: LauncherStatus?
     @Published var desktopApp: TemporaryApp?
     @Published var bigPictureApp: TemporaryApp?
     @Published var runningApp: TemporaryApp?
@@ -88,7 +92,8 @@ final class GameLauncherModel: ObservableObject {
     var onPlay: ((TemporaryApp) -> Void)?
     var onQuit: ((TemporaryApp) -> Void)?
     var onTogglePin: ((TemporaryApp) -> Void)?
-    var onBack: (() -> Void)?
+    /// Shows the host menu under the host button, whose frame is in the launcher view's coordinates.
+    var onHostMenu: ((CGRect) -> Void)?
     var onSettings: (() -> Void)?
     var onSearch: ((String) -> Void)?
     /// Leaves the search field for the shelf.
@@ -181,6 +186,25 @@ final class GameLauncherModel: ObservableObject {
     }
 }
 
+/// A message shown in place of the focused game, with up to two buttons.
+struct LauncherStatus: Equatable {
+    struct Action {
+        let title: String
+        let isPrimary: Bool
+        let perform: () -> Void
+    }
+
+    let symbol: String
+    let title: String
+    let message: String?
+    let actions: [Action]
+
+    static func == (lhs: LauncherStatus, rhs: LauncherStatus) -> Bool {
+        lhs.symbol == rhs.symbol && lhs.title == rhs.title && lhs.message == rhs.message
+            && lhs.actions.map(\.title) == rhs.actions.map(\.title)
+    }
+}
+
 // MARK: - Panel (Objective-C bridge)
 
 @objc(GameLauncherPanel)
@@ -203,10 +227,8 @@ final class GameLauncherPanel: NSObject {
         set { model.onTogglePin = newValue }
     }
 
-    @objc var onBack: (() -> Void)? {
-        get { model.onBack }
-        set { model.onBack = newValue }
-    }
+    /// Builds the menu shown under the host button.
+    @objc var hostMenuProvider: (() -> NSMenu)?
 
     @objc var onSettings: (() -> Void)? {
         get { model.onSettings }
@@ -226,9 +248,33 @@ final class GameLauncherPanel: NSObject {
     /// Called when shelf covers should reload, after the API key or a game's match changed.
     @objc var onArtworkChanged: (() -> Void)?
 
-    @objc func setHost(name: String, address: String) {
+    @objc func setHost(name: String?, status: String, online: Bool) {
         model.hostName = name
-        model.hostAddress = address
+        model.hostStatus = status
+        model.hostOnline = online
+    }
+
+    /// Shows a message instead of a game. An empty symbol shows a spinner.
+    @objc func showStatus(symbol: String, title: String, message: String?,
+                          primaryTitle: String?, primary: (() -> Void)?,
+                          secondaryTitle: String?, secondary: (() -> Void)?) {
+        var actions: [LauncherStatus.Action] = []
+        if let primaryTitle, let primary {
+            actions.append(.init(title: primaryTitle, isPrimary: true, perform: primary))
+        }
+        if let secondaryTitle, let secondary {
+            actions.append(.init(title: secondaryTitle, isPrimary: false, perform: secondary))
+        }
+        let status = LauncherStatus(symbol: symbol, title: title, message: message, actions: actions)
+        if model.status != status {
+            model.status = status
+        }
+    }
+
+    @objc func clearStatus() {
+        if model.status != nil {
+            model.status = nil
+        }
     }
 
     /// The desktop and Steam Big Picture apps, shown as header buttons, and the running app.
@@ -258,6 +304,12 @@ final class GameLauncherPanel: NSObject {
         hostingView.translatesAutoresizingMaskIntoConstraints = false
         view = hostingView
         super.init()
+
+        model.onHostMenu = { [weak self, weak hostingView] frame in
+            guard let self, let hostingView, let menu = self.hostMenuProvider?() else { return }
+            // The hosting view is flipped, like SwiftUI's coordinates.
+            menu.popUp(positioning: nil, at: NSPoint(x: frame.minX, y: frame.maxY + 6), in: hostingView)
+        }
 
         observer = NotificationCenter.default.addObserver(forName: .steamGridDBArtworkDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.model.reloadArtwork()
@@ -333,7 +385,13 @@ struct GameLauncherView: View {
                 LauncherBackdrop(model: model, artHeight: artHeight)
                     .frame(width: geometry.size.width, height: geometry.size.height)
 
-                if let focus = model.focus, detailsHeight > 70 {
+                if let status = model.status {
+                    LauncherStatusView(status: status)
+                        .frame(maxWidth: min(geometry.size.width - 80, 520))
+                        .frame(width: geometry.size.width, height: max(artHeight + model.shelfHeight * 0.5, 0))
+                        .padding(.top, toolbarHeight / 2)
+                        .transition(.opacity)
+                } else if let focus = model.focus, detailsHeight > 70 {
                     GameDetailsView(model: model, focus: focus, availableHeight: detailsHeight - 32)
                         .id(ObjectIdentifier(focus.app))
                         .transition(.opacity)
@@ -345,8 +403,10 @@ struct GameLauncherView: View {
                 }
             }
             .animation(.easeOut(duration: 0.25), value: model.focus.map { ObjectIdentifier($0.app) })
+            .animation(.easeOut(duration: 0.25), value: model.status?.title)
             .overlay(LauncherHeader(model: model), alignment: .top)
         }
+        .coordinateSpace(name: LauncherHeader.coordinateSpace)
         .ignoresSafeArea()
         .sheet(isPresented: $model.choosingArtwork) {
             if let focus = model.focus {
@@ -412,6 +472,7 @@ private struct LauncherBackdrop: View {
 /// Back button, host name, search and the Desktop, Big Picture and Settings buttons, over the artwork.
 private struct LauncherHeader: View {
     static let height: CGFloat = 52
+    static let coordinateSpace = "launcher"
     /// Room for the window's close, minimize and zoom buttons.
     private static let windowButtonsWidth: CGFloat = 88
 
@@ -420,20 +481,7 @@ private struct LauncherHeader: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            HeaderButton(symbol: "chevron.left", help: "Back to Hosts") {
-                model.onBack?()
-            }
-
-            VStack(alignment: .leading, spacing: 0) {
-                Text(model.hostName)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(model.hostAddress)
-                    .font(.system(size: 11))
-                    .opacity(0.7)
-            }
-            .foregroundColor(.white)
-            .lineLimit(1)
-            .allowsHitTesting(false)
+            HostMenuButton(model: model)
 
             Spacer(minLength: 16)
 
@@ -528,6 +576,108 @@ private struct LauncherHeader: View {
             }
             .disabled(!running)
         }
+    }
+}
+
+/// The current host's name and status; click for the menu that switches or adds hosts.
+private struct HostMenuButton: View {
+    @ObservedObject var model: GameLauncherModel
+    @SwiftUI.State private var frame: CGRect = .zero
+
+    var body: some View {
+        Button {
+            model.onHostMenu?(frame)
+        } label: {
+            HStack(spacing: 8) {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(systemName: "desktopcomputer")
+                        .font(.system(size: 14, weight: .semibold))
+                    if model.hostName != nil {
+                        Circle()
+                            .fill(model.hostOnline ? Color.green : Color.gray)
+                            .frame(width: 7, height: 7)
+                            .overlay(Circle().strokeBorder(Color.black.opacity(0.5), lineWidth: 1))
+                            .offset(x: 3, y: 2)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    if let name = model.hostName {
+                        Text(verbatim: name)
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(verbatim: model.hostStatus)
+                            .font(.system(size: 11))
+                            .opacity(0.7)
+                    } else {
+                        Text("Choose a Host")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                }
+                .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+                    .opacity(0.7)
+            }
+            .foregroundColor(.white)
+            .padding(.leading, 12)
+            .padding(.trailing, 12)
+            .frame(height: 36)
+            .background(Capsule().fill(Color.black.opacity(0.3)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.18)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(LauncherButtonStyle())
+        .help(Text("Switch or add hosts"))
+        .background(GeometryReader { proxy in
+            Color.clear
+                .onAppear { frame = proxy.frame(in: .named(LauncherHeader.coordinateSpace)) }
+                .onChange(of: proxy.frame(in: .named(LauncherHeader.coordinateSpace))) { frame = $0 }
+        })
+    }
+}
+
+/// A message in place of the focused game: no host, loading, offline, not paired or no games.
+private struct LauncherStatusView: View {
+    let status: LauncherStatus
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if status.symbol.isEmpty {
+                ProgressView()
+                    .controlSize(.large)
+            } else {
+                Image(systemName: status.symbol)
+                    .font(.system(size: 40, weight: .light))
+                    .foregroundColor(.white.opacity(0.85))
+            }
+            Text(verbatim: status.title)
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .foregroundColor(.white)
+                .multilineTextAlignment(.center)
+            if let message = status.message {
+                Text(verbatim: message)
+                    .font(.callout)
+                    .foregroundColor(.white.opacity(0.75))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !status.actions.isEmpty {
+                HStack(spacing: 10) {
+                    ForEach(status.actions, id: \.title) { action in
+                        Button(action: action.perform) {
+                            Text(verbatim: action.title)
+                                .font(.system(size: 14, weight: .semibold))
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 8)
+                                .foregroundColor(action.isPrimary ? .black : .white)
+                                .background(Capsule().fill(action.isPrimary ? Color.white : Color.white.opacity(0.18)))
+                        }
+                        .buttonStyle(LauncherButtonStyle())
+                    }
+                }
+                .padding(.top, 4)
+            }
+        }
+        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
     }
 }
 

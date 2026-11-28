@@ -55,7 +55,12 @@
 @property (nonatomic, strong) NSLayoutConstraint *shelfHeightConstraint;
 @property (nonatomic, strong) TemporaryApp *focusedApp;
 @property (nonatomic, strong) NSCache<NSString *, NSImage *> *steamGridCoverCache;
-@property (nonatomic, strong) NSToolbar *savedToolbar;
+
+// Loading the host's games: shown in place of the launcher while there are none to show.
+@property (nonatomic) BOOL loadingApps;
+@property (nonatomic) BOOL loadFailed;
+@property (nonatomic) BOOL loadedApps;
+@property (nonatomic) State lastHostState;
 
 @end
 
@@ -138,8 +143,8 @@ const CGFloat scaleBase = 1.125;
     self.launcherPanel.onArtworkChanged = ^{
         [weakSelf reloadCovers];
     };
-    self.launcherPanel.onBack = ^{
-        [weakSelf transitionToHostsVC];
+    self.launcherPanel.hostMenuProvider = ^NSMenu *{
+        return [weakSelf.hostsVC hostMenu];
     };
     self.launcherPanel.onSettings = ^{
         [NSApp sendAction:NSSelectorFromString(@"showPreferences:") to:nil from:weakSelf];
@@ -155,19 +160,10 @@ const CGFloat scaleBase = 1.125;
 - (void)viewWillAppear {
     [super viewWillAppear];
     
-    self.parentViewController.title = self.host.name;
-    self.parentViewController.view.window.subtitle = self.host.activeAddress;
-    
-    [self.parentViewController.view.window moonlight_toolbarItemForAction:@selector(backButtonClicked:)].enabled = YES;
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wundeclared-selector"
-    [self.parentViewController.view.window moonlight_toolbarItemForAction:@selector(addHostButtonClicked:)].enabled = NO;
-#pragma clang diagnostic pop
+    self.parentViewController.title = self.host.name ?: @"Moonlight";
 
-
-    [self.launcherPanel setHostWithName:self.host.name address:self.host.activeAddress ?: @""];
+    [self updateHostHeader];
     [self updateSystemApps];
-    [self enterLauncherChrome];
 }
 
 - (void)viewDidAppear {
@@ -175,14 +171,27 @@ const CGFloat scaleBase = 1.125;
     
     __weak typeof(self) weakSelf = self;
     self.windowDidBecomeKeyObserver = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidBecomeKeyNotification object:self.view.window queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        if (weakSelf.host == nil) {
+            return;
+        }
         [weakSelf updateRunningAppState];
         
-        [SettingsClass loadMoonlightSettingsFor:self.host.uuid];
+        [SettingsClass loadMoonlightSettingsFor:weakSelf.host.uuid];
     }];
 
     dispatch_async(dispatch_get_main_queue(), ^{
         [self selectFocusedAppIfNeeded];
+        if (self.view.window.firstResponder == self.view.window) {
+            [self.view.window makeFirstResponder:self.collectionView];
+        }
     });
+}
+
+- (void)viewDidDisappear {
+    [super viewDidDisappear];
+
+    [[NSNotificationCenter defaultCenter] removeObserver:self.windowDidBecomeKeyObserver];
+    self.windowDidBecomeKeyObserver = nil;
 }
 
 - (BOOL)becomeFirstResponder {
@@ -190,22 +199,14 @@ const CGFloat scaleBase = 1.125;
     return [super becomeFirstResponder];
 }
 
-- (void)transitionToHostsVC {
+- (void)tearDown {
     [[NSNotificationCenter defaultCenter] removeObserver:self.windowDidBecomeKeyObserver];
-    [self exitLauncherChrome];
-    
-    [self.parentViewController.view.window makeFirstResponder:nil];
-    
-    [self.parentViewController transitionFromViewController:self toViewController:self.hostsVC options:NSViewControllerTransitionSlideRight completionHandler:^{
-        [self.parentViewController.view.window makeFirstResponder:self.hostsVC];
-        
-        [self.view removeFromSuperview];
-        [self removeFromParentViewController];
-        
-        self.appManager = nil;
-        self.apps = @[];
-        [self.collectionView reloadData];
-    }];
+    self.windowDidBecomeKeyObserver = nil;
+    [self.appManager stopRetrieving];
+}
+
+- (BOOL)isStreaming {
+    return self.streamWindowController != nil;
 }
 
 - (void)showStreamWindow {
@@ -214,6 +215,7 @@ const CGFloat scaleBase = 1.125;
 
     TemporaryApp *streamedApp = self.runningApp;
     [GameLauncherPanel streamDidStartFor:streamedApp];
+    [self.hostsVC streamDidStart];
     streamVC.delegate = self;
 
     // MoonlightStreamWindow can cover the notch area in full screen, which native full screen can't.
@@ -229,6 +231,7 @@ const CGFloat scaleBase = 1.125;
         [[NSNotificationCenter defaultCenter] removeObserver:closeObserver];
         closeObserver = nil;
         [GameLauncherPanel streamDidEndFor:streamedApp];
+        [weakSelf.hostsVC streamDidEnd];
         [weakSelf updateLauncherFocus];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (weakSelf.streamWindowController == windowController) {
@@ -255,10 +258,6 @@ const CGFloat scaleBase = 1.125;
 
 
 #pragma mark - Actions
-
-- (IBAction)backButtonClicked:(id)sender {
-    [self transitionToHostsVC];
-}
 
 - (IBAction)pinAppMenuItemClicked:(NSMenuItem *)item {
     AppCellView *appCellView = (AppCellView *)(item.menu.delegate);
@@ -584,34 +583,6 @@ const CGFloat scaleBase = 1.125;
     [self.launcherPanel setSystemAppsWithDesktop:[self desktopApp] bigPicture:[self bigPictureApp] running:self.runningApp];
 }
 
-/// The launcher draws its own header over the artwork, so the window shows an empty, transparent toolbar
-/// instead of its own. The empty toolbar keeps the window buttons where they are with a toolbar.
-- (void)enterLauncherChrome {
-    NSWindow *window = self.parentViewController.view.window;
-    if (window == nil || self.savedToolbar != nil) {
-        return;
-    }
-    self.savedToolbar = window.toolbar;
-    NSToolbar *emptyToolbar = [[NSToolbar alloc] initWithIdentifier:@"LauncherToolbar"];
-    emptyToolbar.allowsUserCustomization = NO;
-    window.toolbar = emptyToolbar;
-    window.titlebarAppearsTransparent = YES;
-    window.titleVisibility = NSWindowTitleHidden;
-    window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
-}
-
-- (void)exitLauncherChrome {
-    NSWindow *window = self.parentViewController.view.window;
-    if (window == nil || self.savedToolbar == nil) {
-        return;
-    }
-    window.toolbar = self.savedToolbar;
-    self.savedToolbar = nil;
-    window.titlebarAppearsTransparent = NO;
-    window.titleVisibility = NSWindowTitleVisible;
-    window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleAutomatic;
-}
-
 /// Edit > Find focuses the launcher's search field.
 - (IBAction)filterList:(id)sender {
     [self.launcherPanel focusSearch];
@@ -619,9 +590,7 @@ const CGFloat scaleBase = 1.125;
 
 - (void)searchWithText:(NSString *)text {
     self.filterText = text;
-    [self displayApps];
-    [self.collectionView reloadData];
-    [self selectFocusedAppIfNeeded];
+    [self reloadAppList];
 }
 
 #pragma mark - NSCollectionViewDelegate
@@ -884,11 +853,139 @@ static const CGFloat runningAnimationDuration = 1.0;
 
 - (void)loadApps {
     self.appManager = [[AppAssetManager alloc] initWithCallback:self];
-        
+    self.lastHostState = self.host.state;
+
+    if (self.host == nil) {
+        [self updateStatus];
+        return;
+    }
     if (self.host.appList.count > 0) {
         [self displayApps];
     }
     [self discoverAppsForHost:self.host];
+}
+
+- (void)retryLoadingApps {
+    if (self.host != nil && !self.loadingApps) {
+        [self discoverAppsForHost:self.host];
+    }
+}
+
+- (void)reloadAppList {
+    [self displayApps];
+    [self.collectionView reloadData];
+    [self selectFocusedAppIfNeeded];
+    [self updateStatus];
+}
+
+- (void)hostsDidChange {
+    [self updateHostHeader];
+
+    State state = self.host.state;
+    State previousState = self.lastHostState;
+    self.lastHostState = state;
+    // Try again once the host is back online.
+    if (self.host != nil && self.loadFailed && state == StateOnline && previousState != StateOnline) {
+        [self retryLoadingApps];
+    }
+    [self updateStatus];
+}
+
+/// The host button: the host's name and status.
+- (void)updateHostHeader {
+    if (self.host == nil) {
+        [self.launcherPanel setHostWithName:nil status:@"" online:NO];
+        return;
+    }
+    [self.launcherPanel setHostWithName:self.host.name status:[HostsViewController statusForHost:self.host] online:self.host.state == StateOnline];
+}
+
+/// What the launcher shows instead of a game: no host, loading, offline, not paired or no games.
+- (void)updateStatus {
+    __weak typeof(self) weakSelf = self;
+    TemporaryHost *host = self.host;
+    NSArray<TemporaryHost *> *hosts = self.hostsVC.hosts;
+
+    if (host == nil) {
+        if (hosts.count == 0) {
+            [self.launcherPanel showStatusWithSymbol:@"desktopcomputer"
+                                               title:NSLocalizedString(@"Add a Host", @"Launcher status")
+                                             message:NSLocalizedString(@"Moonlight streams games from a PC running Sunshine or GeForce Experience on your network. If it isn't found automatically, add it by its IP address.", @"Launcher status")
+                                        primaryTitle:NSLocalizedString(@"Add Host…", @"Launcher status button")
+                                             primary:^{ [weakSelf.hostsVC addHost]; }
+                                      secondaryTitle:nil
+                                           secondary:nil];
+            return;
+        }
+        TemporaryHost *unpaired = nil;
+        for (TemporaryHost *candidate in hosts) {
+            if (candidate.state == StateOnline && candidate.pairState != PairStatePaired) {
+                unpaired = candidate;
+                break;
+            }
+        }
+        if (unpaired != nil) {
+            [self.launcherPanel showStatusWithSymbol:@"link"
+                                               title:[NSString stringWithFormat:NSLocalizedString(@"Pair with %@", @"Launcher status"), unpaired.name]
+                                             message:NSLocalizedString(@"Pairing lets this Mac stream from the host. You'll enter a PIN on the host.", @"Launcher status")
+                                        primaryTitle:NSLocalizedString(@"Pair", @"Launcher status button")
+                                             primary:^{ [weakSelf.hostsVC pairHost:unpaired]; }
+                                      secondaryTitle:NSLocalizedString(@"Add Host…", @"Launcher status button")
+                                           secondary:^{ [weakSelf.hostsVC addHost]; }];
+            return;
+        }
+        [self.launcherPanel showStatusWithSymbol:@""
+                                           title:NSLocalizedString(@"Looking for Hosts…", @"Launcher status")
+                                         message:NSLocalizedString(@"Choose a host from the menu at the top left, or add one.", @"Launcher status")
+                                    primaryTitle:NSLocalizedString(@"Add Host…", @"Launcher status button")
+                                         primary:^{ [weakSelf.hostsVC addHost]; }
+                                  secondaryTitle:nil
+                                       secondary:nil];
+        return;
+    }
+
+    // Games on the shelf, or the desktop and Big Picture buttons, are enough.
+    BOOL hasSystemApps = [self desktopApp] != nil || [self bigPictureApp] != nil;
+    if (self.apps.count > 0 || (hasSystemApps && self.filterText.length == 0)) {
+        [self.launcherPanel clearStatus];
+        return;
+    }
+
+    if (host.pairState != PairStatePaired && host.state == StateOnline) {
+        [self.launcherPanel showStatusWithSymbol:@"link"
+                                           title:[NSString stringWithFormat:NSLocalizedString(@"%@ Isn't Paired", @"Launcher status"), host.name]
+                                         message:NSLocalizedString(@"Pairing lets this Mac stream from the host. You'll enter a PIN on the host.", @"Launcher status")
+                                    primaryTitle:NSLocalizedString(@"Pair", @"Launcher status button")
+                                         primary:^{ [weakSelf.hostsVC pairHost:host]; }
+                                  secondaryTitle:nil
+                                       secondary:nil];
+    } else if (self.loadingApps) {
+        [self.launcherPanel showStatusWithSymbol:@""
+                                           title:NSLocalizedString(@"Loading Games…", @"Launcher status")
+                                         message:nil
+                                    primaryTitle:nil
+                                         primary:nil
+                                  secondaryTitle:nil
+                                       secondary:nil];
+    } else if (self.loadFailed || host.state == StateOffline) {
+        [self.launcherPanel showStatusWithSymbol:@"moon.zzz"
+                                           title:[NSString stringWithFormat:NSLocalizedString(@"%@ Is Offline", @"Launcher status"), host.name]
+                                         message:NSLocalizedString(@"Its games will appear when it's back online. If it's asleep, try waking it.", @"Launcher status")
+                                    primaryTitle:NSLocalizedString(@"Wake", @"Launcher status button")
+                                         primary:^{ [weakSelf.hostsVC wakeHost:host]; }
+                                  secondaryTitle:NSLocalizedString(@"Try Again", @"Launcher status button")
+                                       secondary:^{ [weakSelf retryLoadingApps]; }];
+    } else if (self.loadedApps) {
+        [self.launcherPanel showStatusWithSymbol:@"square.grid.2x2"
+                                           title:NSLocalizedString(@"No Games", @"Launcher status")
+                                         message:self.filterText.length > 0 ? NSLocalizedString(@"No game matches your search.", @"Launcher status") : NSLocalizedString(@"Add games to the host's app list to see them here.", @"Launcher status")
+                                    primaryTitle:nil
+                                         primary:nil
+                                  secondaryTitle:nil
+                                       secondary:nil];
+    } else {
+        [self.launcherPanel clearStatus];
+    }
 }
 
 - (NSArray<TemporaryApp *> *)fetchApps {
@@ -923,6 +1020,8 @@ static const CGFloat runningAnimationDuration = 1.0;
 }
 
 - (void)discoverAppsForHost:(TemporaryHost *)host {
+    self.loadingApps = YES;
+    [self updateStatus];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         NSString *uniqueId = [IdManager getUniqueId];
         
@@ -931,10 +1030,12 @@ static const CGFloat runningAnimationDuration = 1.0;
         if (appListResp == nil || ![appListResp isStatusOk] || [appListResp getAppList] == nil) {
             Log(LOG_W, @"Failed to get applist: %@", appListResp.statusMessage);
             dispatch_async(dispatch_get_main_queue(), ^{
-                [AlertPresenter displayAlert:NSAlertStyleWarning title:@"Fetching App List Failed" message:@"The connection to the PC was interrupted." window:self.view.window completionHandler:^(NSModalResponse returnCode) {
-                    host.state = StateOffline;
-                    [self transitionToHostsVC];
-                }];
+                // The launcher says the host is offline, and tries again when discovery finds it.
+                self.loadingApps = NO;
+                self.loadFailed = YES;
+                host.state = StateOffline;
+                self.lastHostState = StateOffline;
+                [self hostsDidChange];
             });
         } else {
             NSArray<TemporaryApp *> *oldItems = [self fetchApps];
@@ -946,8 +1047,12 @@ static const CGFloat runningAnimationDuration = 1.0;
             
             dispatch_async(dispatch_get_main_queue(), ^{
                 NSArray<TemporaryApp *> *newItems = [self fetchApps];
+                self.loadingApps = NO;
+                self.loadFailed = NO;
+                self.loadedApps = YES;
                 [self updateCollectionViewDataWithOld:oldItems new:newItems];
                 [self updateSystemApps];
+                [self updateStatus];
             });
         }
     });

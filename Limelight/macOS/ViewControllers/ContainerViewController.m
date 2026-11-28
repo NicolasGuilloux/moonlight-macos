@@ -9,35 +9,10 @@
 #import "ContainerViewController.h"
 #import "NSWindow+Moonlight.h"
 #import "Helpers.h"
+#import "HostsViewController.h"
 
-@interface CustomSearchField : NSSearchField
-@end
-
-@implementation CustomSearchField
-
-- (void)cancelOperation:(id)sender {
-    [self makeVCFirstResponder];
-}
-
-- (void)textDidEndEditing:(NSNotification *)notification {
-    [super textDidEndEditing:notification];
-    
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [self makeVCFirstResponder];
-    });
-}
-
-- (void)makeVCFirstResponder {
-    NSArray<NSViewController *> *vcs = NSApplication.sharedApplication.mainWindow.contentViewController.childViewControllers;
-    for (NSViewController *vc in vcs) {
-        [self.window makeFirstResponder:vc];
-    }
-}
-
-@end
-
-
-@interface ContainerViewController () <NSToolbarDelegate>
+@interface ContainerViewController ()
+@property (nonatomic, strong) HostsViewController *hostsVC;
 @end
 
 @implementation ContainerViewController
@@ -47,31 +22,26 @@
     
     self.view.wantsLayer = YES;
     
-    NSViewController *hostsVC = [self.storyboard instantiateControllerWithIdentifier:@"hostsVC"];
-    [self addChildViewController:hostsVC];
-
-    [self.view addSubview:hostsVC.view];
-    
-    hostsVC.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    hostsVC.view.frame = self.view.bounds;
-    
-    if (@available(macOS 13.0, *)) {
-        self.view.window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleAutomatic;
-    } else if (@available(macOS 11.0, *)) {
-        self.view.window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleLine;
-    }
+    // The hosts controller has no screen: it shows the launcher for the right host as a child of this controller.
+    self.hostsVC = [self.storyboard instantiateControllerWithIdentifier:@"hostsVC"];
+    [self addChildViewController:self.hostsVC];
+    (void)self.hostsVC.view;
+    [self.hostsVC start];
 }
 
 - (void)viewWillAppear {
     [super viewWillAppear];
-    
-    NSToolbar *toolbar = [Helpers getMainWindow].toolbar;
-    toolbar.delegate = self;
-    
-    NSString *searchToolbarItemIdentifier = @"NewSearchToolbarItem";
-    
-    if (![toolbar.items.lastObject.itemIdentifier isEqualToString:searchToolbarItemIdentifier]) {
-        [toolbar insertItemWithItemIdentifier:searchToolbarItemIdentifier atIndex:toolbar.items.count];
+
+    // The launcher draws its own header over the artwork. An empty toolbar keeps the window buttons
+    // where they are with a toolbar, and the transparent title bar shows the artwork under them.
+    NSWindow *window = self.view.window;
+    NSToolbar *emptyToolbar = [[NSToolbar alloc] initWithIdentifier:@"LauncherToolbar"];
+    emptyToolbar.allowsUserCustomization = NO;
+    window.toolbar = emptyToolbar;
+    window.titlebarAppearsTransparent = YES;
+    window.titleVisibility = NSWindowTitleHidden;
+    if (@available(macOS 11.0, *)) {
+        window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
     }
 }
 
@@ -82,32 +52,11 @@
 
     window.frameAutosaveName = @"Main Window";
     [window moonlight_centerWindowOnFirstRunWithSize:CGSizeMake(852, 566)];
-
-    [window setTitleVisibility:NSWindowTitleVisible];
-
-    NSToolbarItem *preferencesToolbarItem = [window moonlight_toolbarItemForIdentifier:@"PreferencesToolbarItem"];
-    NSButton *preferencesButton = (NSButton *)preferencesToolbarItem.view;
-    
-    if (@available(macOS 13.0, *)) {
-        preferencesButton.toolTip = @"Settings";
-    } else {
-        preferencesButton.toolTip = @"Preferences";
-    }
 }
 
 - (void)setTitle:(NSString *)title {
     self.view.window.title = title;
 }
 
-
-- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSToolbarItemIdentifier)itemIdentifier willBeInsertedIntoToolbar:(BOOL)flag {
-    if ([itemIdentifier isEqualToString:@"NewSearchToolbarItem"]) {
-        NSSearchToolbarItem *newSearchItem = [[NSSearchToolbarItem alloc] initWithItemIdentifier:itemIdentifier];
-        newSearchItem.searchField = [[CustomSearchField alloc] init];
-        return newSearchItem;
-    } else {
-        return nil;
-    }
-}
 
 @end
