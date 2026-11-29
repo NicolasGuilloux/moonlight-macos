@@ -123,13 +123,15 @@ enum SunlightInstallState: String {
 
 struct SunlightArtwork: Decodable, Hashable {
     var portrait: String?
+    /// The portrait without the game's logo or title, when the server has one (`portrait_clean`).
+    var portraitClean: String?
     var hero: String?
     var logo: String?
     var header: String?
     var icon: String?
 
     var isEmpty: Bool {
-        [portrait, hero, logo, header, icon].allSatisfy { ($0 ?? "").isEmpty }
+        [portrait, portraitClean, hero, logo, header, icon].allSatisfy { ($0 ?? "").isEmpty }
     }
 }
 

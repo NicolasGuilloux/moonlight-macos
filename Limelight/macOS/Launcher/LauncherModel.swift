@@ -283,12 +283,21 @@ struct LauncherArt {
     var fromSunlight = false
 }
 
+/// A portrait cover without the game's logo baked in, for a screen that shows the title or the logo itself.
+struct LogoFreeCover {
+    let image: NSImage
+    /// False when only the regular cover was available, with its logo: a view adds no logo over it.
+    let isLogoFree: Bool
+}
+
 /// Covers and artwork loaded on demand: Sunlight's artwork for its games, SteamGridDB for the Sunshine apps of
 /// a host without Sunlight (its lookups are off while Sunlight serves the artwork), and the images chosen in
 /// the Customize sheet over both. When the artwork changes, what's on screen stays until
 /// its replacement is loaded.
 final class LauncherArtwork: ObservableObject {
     @Published private(set) var covers: [String: NSImage] = [:]
+    /// Sunlight's covers without the logo (`portrait_clean`), loaded only for the screens that ask for them.
+    @Published private(set) var cleanCovers: [String: NSImage] = [:]
     @Published private(set) var arts: [String: LauncherArt] = [:]
     /// The host's box art, used without another cover.
     @Published private(set) var hostCovers: [String: NSImage] = [:]
@@ -302,6 +311,7 @@ final class LauncherArtwork: ObservableObject {
     }
 
     private var requestedCovers: [String: Source] = [:]
+    private var requestedCleanCovers: [String: Source] = [:]
     private var requestedArts: [String: Source] = [:]
     private var artOrder: [String] = []
     private var generation = 0
@@ -314,6 +324,27 @@ final class LauncherArtwork: ObservableObject {
 
     func cover(for game: LauncherGame) -> NSImage? {
         covers[game.id] ?? hostCovers[game.id]
+    }
+
+    /// The cover without its logo: Sunlight's clean portrait, else the hero (to be filled into the portrait
+    /// frame, centered), else the regular cover. Needs `requestLogoFreeCover(for:)`.
+    func logoFreeCover(for game: LauncherGame) -> LogoFreeCover? {
+        if let image = cleanCovers[game.id] ?? arts[game.id]?.hero {
+            return LogoFreeCover(image: image, isLogoFree: true)
+        }
+        return cover(for: game).map { LogoFreeCover(image: $0, isLogoFree: false) }
+    }
+
+    /// Loads what `logoFreeCover(for:)` chooses from, and the logo to put over it.
+    func requestLogoFreeCover(for game: LauncherGame) {
+        requestCover(for: game)
+        requestArt(for: game)
+        let source = Self.source(for: game)
+        if let previous = requestedCleanCovers[game.id], previous.remote == source.remote {
+            return
+        }
+        requestedCleanCovers[game.id] = source
+        loadCleanCover(id: game.id, source: source)
     }
 
     private static func source(for game: LauncherGame) -> Source {
@@ -354,11 +385,15 @@ final class LauncherArtwork: ObservableObject {
         for (id, source) in requestedArts {
             loadArt(id: id, source: source)
         }
+        for (id, source) in requestedCleanCovers {
+            loadCleanCover(id: id, source: source)
+        }
     }
 
     /// After Sunlight changed a game's artwork: images at the same URL are downloaded again.
     func reload(_ game: LauncherGame) {
-        let urls = [game.remote?.artwork?.portrait, game.remote?.artwork?.hero, game.remote?.artwork?.logo].compactMap { $0 }
+        let artwork = game.remote?.artwork
+        let urls = [artwork?.portrait, artwork?.portraitClean, artwork?.hero, artwork?.logo].compactMap { $0 }
         let id = game.id
         let source = Self.source(for: game)
         Task {
@@ -371,6 +406,10 @@ final class LauncherArtwork: ObservableObject {
                 if self.requestedArts[id] != nil {
                     self.requestedArts[id] = source
                     self.loadArt(id: id, source: source)
+                }
+                if self.requestedCleanCovers[id] != nil {
+                    self.requestedCleanCovers[id] = source
+                    self.loadCleanCover(id: id, source: source)
                 }
             }
         }
@@ -406,14 +445,38 @@ final class LauncherArtwork: ObservableObject {
             if file == nil, usesSteamGridDB {
                 file = await SteamGridDBService.shared.artwork(for: title, kinds: [.grid])?.grid
             }
-            let image = await Task.detached(priority: .utility) { [file] in
-                file.flatMap { LauncherImages.load($0, maxPixels: 640) }
-            }.value
+            let image = await Self.loadCover(file)
             await MainActor.run {
                 // A load started before the artwork changed would bring back the previous cover.
                 guard generation == self.generation else { return }
                 withAnimation(.easeOut(duration: 0.3)) {
                     self.covers[id] = image
+                }
+            }
+        }
+    }
+
+    /// Decodes a cover off the main thread.
+    private static func loadCover(_ file: URL?) async -> NSImage? {
+        await Task.detached(priority: .utility) {
+            file.flatMap { LauncherImages.load($0, maxPixels: 640) }
+        }.value
+    }
+
+    /// Sunlight's cover without the logo. A cover chosen in the Customize sheet replaces Sunlight's, clean one included.
+    private func loadCleanCover(id: String, source: Source) {
+        let generation = generation
+        guard let remote = remoteURL(source.remote?.portraitClean, kind: .grid, title: source.title) else {
+            cleanCovers[id] = nil
+            return
+        }
+        Task {
+            let file = await remoteFile(remote)
+            let image = await Self.loadCover(file)
+            await MainActor.run {
+                guard generation == self.generation, self.requestedCleanCovers[id] != nil else { return }
+                withAnimation(.easeOut(duration: 0.3)) {
+                    self.cleanCovers[id] = image
                 }
             }
         }

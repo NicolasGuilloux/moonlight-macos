@@ -530,7 +530,7 @@ struct LaunchOverlay: View {
 
             HStack(alignment: .top, spacing: 26) {
                 if let game {
-                    CoverArt(game: game, artwork: artwork, cornerRadius: 20, titleSize: 18)
+                    CoverArt(game: game, artwork: artwork, cornerRadius: 20, titleSize: 18, logoFree: true)
                         .frame(width: 150, height: 225)
                         .shadow(color: .black.opacity(0.5), radius: 20, y: 18)
                 }

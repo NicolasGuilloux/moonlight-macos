@@ -233,11 +233,23 @@ struct CoverArt: View {
     @ObservedObject var artwork: LauncherArtwork
     var cornerRadius: CGFloat = 12
     var titleSize: CGFloat = 13
+    /// The cover without its logo, for a screen that shows the game's name next to it.
+    var logoFree = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack(alignment: .bottomLeading) {
-            if let image = artwork.cover(for: game) {
+            if logoFree, let cover = artwork.logoFreeCover(for: game) {
+                // Fills the frame, centered, without growing it: the hero is wide.
+                Color.clear
+                    .overlay(
+                        Image(nsImage: cover.image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    )
+                    .clipped()
+                    .transition(.opacity)
+            } else if !logoFree, let image = artwork.cover(for: game) {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
@@ -258,7 +270,11 @@ struct CoverArt: View {
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(0.12)))
         .onAppear {
-            artwork.requestCover(for: game)
+            if logoFree {
+                artwork.requestLogoFreeCover(for: game)
+            } else {
+                artwork.requestCover(for: game)
+            }
         }
     }
 }

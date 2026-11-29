@@ -39,9 +39,20 @@ final class SunlightDecodingTests: XCTestCase {
         XCTAssertEqual(game.categories, ["Action", "Indie", "RPG"])
         XCTAssertEqual(game.tags?.last, "Favorites")
         XCTAssertEqual(game.artwork?.portrait, "https://cdn.cloudflare.steamstatic.com/steam/apps/1145360/library_600x900.jpg")
+        // Servers before `portrait_clean` don't send it.
+        XCTAssertNil(game.artwork?.portraitClean)
         XCTAssertEqual(game.progress?.speedBps, 31457280)
         XCTAssertEqual(game.progress?.etaSeconds, 178)
         XCTAssertEqual(game.progress?.fraction, 0.5)
+    }
+
+    func testLogoFreePortrait() throws {
+        let artwork = try decode(SunlightArtwork.self, """
+        {"portrait": "/v1/games/steam/1/artwork/portrait", "portrait_clean": "https://cdn2.steamgriddb.com/grid/clean.png"}
+        """)
+        XCTAssertEqual(artwork.portraitClean, "https://cdn2.steamgriddb.com/grid/clean.png")
+        XCTAssertFalse(artwork.isEmpty)
+        XCTAssertFalse(try decode(SunlightArtwork.self, #"{"portrait_clean": "x"}"#).isEmpty)
     }
 
     func testMinimalGameAndUnknownFields() throws {
