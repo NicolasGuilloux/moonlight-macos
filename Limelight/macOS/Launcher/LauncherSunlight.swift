@@ -203,6 +203,15 @@ enum SunlightFormat {
         remainingFormatter.string(from: TimeInterval(seconds)) ?? ""
     }
 
+    /// What a download's state shows: an install request waits on the user's answer to a prompt, on a
+    /// confirmation on the PC (a hint), or on the store.
+    static func state(_ state: SunlightInstallState, download: SunlightDownload?) -> String {
+        if state == .installRequested, download?.promptId?.isEmpty == false {
+            return String(localized: "Waiting for Your Choice")
+        }
+        return self.state(state, attention: download?.hint != nil)
+    }
+
     /// What an install state shows on a cover or a button.
     static func state(_ state: SunlightInstallState, attention: Bool = false) -> String {
         switch state {

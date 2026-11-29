@@ -328,7 +328,7 @@ struct DownloadStatusView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Text(verbatim: SunlightFormat.state(state, attention: download?.hint != nil))
+                Text(verbatim: SunlightFormat.state(state, download: download))
                     .font(.system(size: large ? 14 : 12.5, weight: .semibold))
                 if let fraction = download?.progress?.fraction, state == .downloading || state == .paused {
                     Text(verbatim: fraction.formatted(.percent.precision(.fractionLength(0))))
@@ -434,7 +434,7 @@ struct CoverStateOverlay: View {
         if state == .downloading, let fraction = download?.progress?.fraction {
             return fraction.formatted(.percent.precision(.fractionLength(0)))
         }
-        return SunlightFormat.state(state, attention: download?.hint != nil)
+        return SunlightFormat.state(state, download: download)
     }
 }
 
@@ -525,7 +525,7 @@ struct InstallLine: View {
     var body: some View {
         let state = model.installState(of: game)
         if state.isBusy {
-            Text(verbatim: SunlightFormat.state(state, attention: game.sunlightKey.flatMap { downloads[$0]?.hint } != nil))
+            Text(verbatim: SunlightFormat.state(state, download: game.sunlightKey.flatMap { downloads[$0] }))
                 .font(.system(size: 12))
                 .foregroundColor(LauncherPalette.accent)
                 .lineLimit(1)

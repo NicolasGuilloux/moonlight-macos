@@ -5597,6 +5597,16 @@
         }
       }
     },
+    "Waiting for Your Choice" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de votre choix"
+          }
+        }
+      }
+    },
     "Waiting for approval · %@" : {
       "localizations" : {
         "fr" : {
