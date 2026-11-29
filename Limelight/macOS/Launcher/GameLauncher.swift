@@ -107,6 +107,10 @@ final class GameLauncherPanel: NSObject {
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.scheduleRefresh()
         })
+        // Back in the foreground: the companions may have come up meanwhile (rate limited by the prober).
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            SunlightProber.shared.probeAll(trigger: .foreground)
+        })
 
         Publishers.CombineLatest3(model.$popover, model.$settingsOpen, model.$customizing.map { $0 != nil })
             .dropFirst()
@@ -289,12 +293,11 @@ final class GameLauncherPanel: NSObject {
         if isNewHost {
             model.hostID = host?.uuid
         }
+        // Every paired host's companion is looked for on its addresses, without waiting for Bonjour.
+        SunlightProber.shared.update(hosts.map(Self.probeTarget))
         model.companion.setHost(host.map { host in
-            let addresses = [host.activeAddress, host.address, host.localAddress, host.externalAddress, host.ipv6Address]
-            // Moonlight pins Sunshine's certificate as DER once paired.
-            let sunshineFingerprint = host.pairState == .paired ? host.serverCert.map { SunlightSunshinePairing.fingerprint(ofDER: $0) } : nil
-            return SunlightHostRef(uuid: host.uuid, name: host.name, addresses: addresses.compactMap { $0 },
-                                   sunshineFingerprint: sunshineFingerprint)
+            SunlightHostRef(uuid: host.uuid, name: host.name, addresses: Self.addresses(of: host),
+                            sunshineFingerprint: Self.sunshineFingerprint(of: host))
         })
         if isNewHost {
             // The new host's companion picks the library's source, after a short wait if it's connecting.
@@ -307,6 +310,23 @@ final class GameLauncherPanel: NSObject {
         if entries != model.hosts {
             model.hosts = entries
         }
+    }
+
+    /// Every address Moonlight knows for the host: active, the one typed or found, local, external and IPv6.
+    private static func addresses(of host: TemporaryHost) -> [String] {
+        [host.activeAddress, host.address, host.localAddress, host.externalAddress, host.ipv6Address].compactMap { $0 }
+    }
+
+    /// Moonlight pins Sunshine's certificate as DER once paired; nil for a host that isn't.
+    private static func sunshineFingerprint(of host: TemporaryHost) -> String? {
+        host.pairState == .paired ? host.serverCert.map { SunlightSunshinePairing.fingerprint(ofDER: $0) } : nil
+    }
+
+    private static func probeTarget(_ host: TemporaryHost) -> SunlightProbeTarget {
+        let record = SunlightStore.shared.record(forHost: host.uuid)
+        return SunlightProbeTarget(uuid: host.uuid, addresses: addresses(of: host), sunshineFingerprint: sunshineFingerprint(of: host),
+                                   manual: record?.isManual == true ? record?.endpoint : nil, saved: record?.endpoint,
+                                   isOffline: host.state == .offline)
     }
 
     /// Shows a message instead of the library. An empty symbol shows a spinner.

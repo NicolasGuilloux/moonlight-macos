@@ -22,6 +22,8 @@ Moonlight macOS is a native macOS client for NVIDIA's GameStream. It allows you 
 
 ## Sunlight and Sunshine
 
+Moonshine finds the Sunlight companion of a host it paired with Sunshine by itself: it asks `https://<address>:47900/v1/info` on the addresses it already knows for the host (active, local, external, IPv6 and the one typed by hand), in the background, and accepts the answer only if Sunlight serves the very Sunshine certificate Moonlight pinned (and, when it says, the same Sunshine id). With `sunshine_pairing`, it then connects through Sunshine's pairing with no PIN. It asks again when the host comes online or changes address, at launch and back in the foreground, with a few retries when nothing answers. Bonjour (`_moonshine._tcp`) still helps when it reaches the Mac, and an address typed in Settings overrides both.
+
 Each host's library comes from one source, never a merge of both:
 
 - **Sunlight**: when the host's Sunlight companion is connected and authenticated (through Sunshine's pairing or a PIN pairing's token) and its library is loaded, the library, Home and every game list show only the games Sunlight returns. Nothing from Sunshine's app list is shown for that host: no Desktop, no Steam Big Picture, no "Sunlight" launcher app. Play asks Sunlight to queue the game, then streams the Sunshine app Sunlight names; Sunshine's app list is still fetched for that.

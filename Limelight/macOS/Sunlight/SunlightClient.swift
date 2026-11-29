@@ -201,9 +201,10 @@ final class SunlightClient {
     private let eventSession: URLSession
 
     /// `identity`: Moonlight's client certificate, for a server reached through Sunshine's pairing; then
-    /// `token` is nil. `protocolClasses`: a fake server, for tests.
+    /// `token` is nil. `timeout`: of each request (a probe uses a short one). `protocolClasses`: a fake server,
+    /// for tests.
     init(endpoint: SunlightEndpoint, fingerprint: String?, token: String?, identity: SunlightClientIdentity? = nil,
-         protocolClasses: [AnyClass]? = nil) throws {
+         timeout: TimeInterval = 15, protocolClasses: [AnyClass]? = nil) throws {
         guard let baseURL = endpoint.baseURL else {
             throw SunlightError.invalidAddress
         }
@@ -213,7 +214,7 @@ final class SunlightClient {
         trust = SunlightTrust(pinnedFingerprint: fingerprint, clientIdentity: identity)
 
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForRequest = timeout
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         if let protocolClasses {
             configuration.protocolClasses = protocolClasses

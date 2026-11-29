@@ -88,6 +88,8 @@ final class SunlightCompanion: ObservableObject {
     @Published private(set) var pairing = SunlightPairing()
     @Published private(set) var record: SunlightRecord?
     @Published private(set) var advertisement: SunlightAdvertisement?
+    /// The companion found by asking the host's addresses directly (no Bonjour needed).
+    @Published private(set) var probed: SunlightProbe.Result?
     @Published private(set) var info: SunlightInfo?
     /// The games, without the shortcuts.
     @Published private(set) var games: [SunlightGame] = []
@@ -119,6 +121,8 @@ final class SunlightCompanion: ObservableObject {
     private var sunshineTried: String?
     private let discovery: SunlightDiscovery
     private var discoveryObserver: AnyCancellable?
+    private let prober: SunlightProber
+    private var proberObserver: AnyCancellable?
     private var stream: SunlightEventStream?
     private var pairingTask: Task<Void, Never>?
     /// The client of the pairing in progress, to withdraw its request.
@@ -131,10 +135,11 @@ final class SunlightCompanion: ObservableObject {
     /// Changes when the host or the pairing changes, so late answers are dropped.
     private var generation = 0
 
-    init(store: SunlightStore = .shared, discovery: SunlightDiscovery = .shared,
+    init(store: SunlightStore = .shared, discovery: SunlightDiscovery = .shared, prober: SunlightProber = .shared,
          identities: SunlightIdentityProviding? = MoonlightClientIdentity.shared) {
         self.store = store
         self.discovery = discovery
+        self.prober = prober
         self.identities = identities
     }
 
@@ -176,16 +181,17 @@ final class SunlightCompanion: ObservableObject {
         !isPaired && record?.ignoresSunshinePairing == true && host?.sunshineFingerprint != nil
     }
 
-    /// The address to use: Bonjour's for the paired server, else the saved or typed one.
+    /// The address to use: the typed one, else Bonjour's, else the one found by probing the host's
+    /// addresses, else the saved one.
     var endpoint: SunlightEndpoint? {
         if record?.isManual == true, let endpoint = record?.endpoint {
             return endpoint
         }
-        return advertisement?.endpoint ?? record?.endpoint
+        return advertisement?.endpoint ?? probed?.endpoint ?? record?.endpoint
     }
 
     var serverName: String? {
-        info?.name ?? record?.name ?? advertisement?.name
+        info?.name ?? record?.name ?? advertisement?.name ?? probed?.info.name
     }
 
     func provider(_ id: String) -> SunlightProvider? {
@@ -248,17 +254,24 @@ final class SunlightCompanion: ObservableObject {
         pairing.reset()
         record = host.flatMap { store.record(forHost: $0.uuid) }
         advertisement = nil
+        probed = nil
         guard host != nil else {
             if discoveryObserver != nil {
                 discoveryObserver = nil
                 discovery.release()
             }
+            proberObserver = nil
             updateStatus()
             return
         }
         if discoveryObserver == nil {
             discovery.retain()
             discoveryObserver = discovery.$advertisements
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.matchAdvertisement() }
+        }
+        if proberObserver == nil {
+            proberObserver = prober.$found
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in self?.matchAdvertisement() }
         }
@@ -281,10 +294,16 @@ final class SunlightCompanion: ObservableObject {
         } else {
             found = discovery.advertisement(sunshineID: host.uuid, addresses: host.addresses)
         }
-        if found != advertisement {
+        // Only for the certificate Moonlight pins for the host now.
+        let probe = prober.found[host.uuid].flatMap { result in
+            SunlightSunshinePairing.sameFingerprint(result.info.fingerprint, host.sunshineFingerprint) ? result : nil
+        }
+        if found != advertisement || probe != probed {
             let previousEndpoint = endpoint
             advertisement = found
-            if isPaired, record?.isManual != true, let endpoint = found?.endpoint, endpoint != record?.endpoint {
+            probed = probe
+            let discovered = found?.endpoint ?? probe?.endpoint
+            if isPaired, record?.isManual != true, let endpoint = discovered, endpoint != record?.endpoint {
                 store.updateEndpoint(endpoint, forHost: host.uuid)
                 record = store.record(forHost: host.uuid)
             }
@@ -303,6 +322,10 @@ final class SunlightCompanion: ObservableObject {
         guard let host, let fingerprint = host.sunshineFingerprint, !isPaired, !isTryingSunshine, !pairing.isActive,
               record?.ignoresSunshinePairing != true, let endpoint else { return }
         guard sunshineAttemptKey(endpoint, fingerprint) != sunshineTried else { return }
+        if let probed, probed.endpoint == endpoint, !probed.info.has(SunlightSunshinePairing.feature) {
+            // Found by probing, but too old to reuse Sunshine's pairing: PIN pairing is offered.
+            return
+        }
         connect()
     }
 
@@ -334,7 +357,10 @@ final class SunlightCompanion: ObservableObject {
         let record = self.record
         let isPaired = record?.isPaired == true
         let sunshineFingerprint = host.sunshineFingerprint
-        let advertised = advertisement?.endpoint != nil && advertisement?.endpoint == endpoint ? advertisement?.fingerprint : nil
+        var advertised = advertisement?.endpoint != nil && advertisement?.endpoint == endpoint ? advertisement?.fingerprint : nil
+        if advertised == nil, let probed, probed.endpoint == endpoint {
+            advertised = probed.info.fingerprint
+        }
         let precheck = SunlightSunshinePairing.precheck(sunshineFingerprint: sunshineFingerprint,
                                                         optedOut: record?.ignoresSunshinePairing == true,
                                                         advertisedFingerprint: advertised)

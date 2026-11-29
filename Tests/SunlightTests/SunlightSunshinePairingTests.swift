@@ -17,6 +17,10 @@ final class FakeSunlight: URLProtocol {
 
     private static let lock = NSLock()
     private static var replies: [String: Reply] = [:]
+    /// By "host METHOD /path", before `replies`.
+    private static var hostReplies: [String: Reply] = [:]
+    /// Hosts that don't answer at all.
+    private static var silentHosts: Set<String> = []
     private static var seen: [URLRequest] = []
     /// Fails every request as if the PC were off.
     private static var offline = false
@@ -24,6 +28,8 @@ final class FakeSunlight: URLProtocol {
     static func reset(offline: Bool = false) {
         lock.withLock {
             replies = [:]
+            hostReplies = [:]
+            silentHosts = []
             seen = []
             self.offline = offline
         }
@@ -31,6 +37,16 @@ final class FakeSunlight: URLProtocol {
 
     static func reply(_ route: String, _ status: Int, _ body: String, contentType: String = "application/json") {
         lock.withLock { replies[route] = Reply(status: status, body: body, contentType: contentType) }
+    }
+
+    /// Answers this route only for requests to `host`.
+    static func reply(host: String, _ route: String, _ status: Int, _ body: String) {
+        lock.withLock { hostReplies["\(host) \(route)"] = Reply(status: status, body: body) }
+    }
+
+    /// Fails every request to `host`, as if nothing listened there.
+    static func silence(host: String) {
+        lock.withLock { _ = silentHosts.insert(host) }
     }
 
     static var requests: [URLRequest] {
@@ -46,9 +62,10 @@ final class FakeSunlight: URLProtocol {
 
     override func startLoading() {
         let route = "\(request.httpMethod ?? "GET") \(request.url?.path ?? "")"
+        let host = request.url?.host ?? ""
         let (reply, offline) = Self.lock.withLock { () -> (Reply?, Bool) in
             Self.seen.append(request)
-            return (Self.replies[route], Self.offline)
+            return (Self.hostReplies["\(host) \(route)"] ?? Self.replies[route], Self.offline || Self.silentHosts.contains(host))
         }
         if offline {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
