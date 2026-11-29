@@ -148,6 +148,7 @@
 				macOS/Sunlight/SunlightCompanion.swift,
 				macOS/Sunlight/SunlightDiscovery.swift,
 				macOS/Sunlight/SunlightEventStream.swift,
+				macOS/Sunlight/SunlightLibrarySource.swift,
 				macOS/Sunlight/SunlightModels.swift,
 				macOS/Sunlight/SunlightPairing.swift,
 				macOS/Sunlight/SunlightStore.swift,
