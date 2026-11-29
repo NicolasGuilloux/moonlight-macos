@@ -37,6 +37,7 @@ xcrun swiftc -swift-version 5 -emit-library -Xlinker -bundle -module-name Sunlig
     "$ROOT/Limelight/macOS/Sunlight/SunlightProbe.swift" \
     "$ROOT/Limelight/macOS/Sunlight/SunlightShortcuts.swift" \
     "$ROOT/Limelight/macOS/Sunlight/SunlightPrompts.swift" \
+    "$ROOT/Limelight/macOS/Sunlight/SunlightDownloads.swift" \
     "$ROOT"/Tests/SunlightTests/*.swift \
     -o "$BUNDLE/Contents/MacOS/SunlightTests"
 

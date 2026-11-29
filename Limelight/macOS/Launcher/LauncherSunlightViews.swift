@@ -244,7 +244,8 @@ struct GameActionButtons: View {
                 GameMoreButton(model: model, game: game, size: large ? 44 : 32, includesDetails: !large)
             }
             if state.isBusy {
-                DownloadStatusView(state: state, download: downloads[game.sunlightKey ?? SunlightGameKey(provider: "", id: "")], large: large)
+                let key = game.sunlightKey ?? SunlightGameKey(provider: "", id: "")
+                DownloadStatusView(state: state, download: downloads[key], dependencies: downloads.dependencies(of: key), large: large)
             } else if state == .updateRequired {
                 UpdateRequiredHint(reason: model.updateUnavailableReason(game), large: large)
             }
@@ -319,10 +320,13 @@ struct UpdateRequiredHint: View {
     }
 }
 
-/// The state of a download, its progress bar, and what Sunlight asks the user to do.
+/// The state of a download, its progress bar, the runtimes installed first for it, and the server's hint
+/// (what to do on the PC, or what the download waits on).
 struct DownloadStatusView: View {
     let state: SunlightInstallState
     let download: SunlightDownload?
+    /// Runtimes the store installs for this game (Steam Linux Runtime), shown here rather than as games.
+    var dependencies: [SunlightDownload] = []
     var large = false
 
     var body: some View {
@@ -344,13 +348,38 @@ struct DownloadStatusView: View {
             }
             ProgressBar(fraction: state == .downloading || state == .paused ? download?.progress?.fraction : nil)
                 .frame(width: large ? 420 : 300)
-            if let hint = download?.hint {
-                Label(hint, systemImage: "hand.tap")
+            ForEach(dependencies, id: \.key) { dependency in
+                DependencyLine(download: dependency)
+            }
+            if let hint = download?.hint, !hint.isEmpty {
+                // A confirmation on the PC, or what the download waits on (a runtime installed first, say).
+                let confirm = state == .installRequested
+                Label(hint, systemImage: confirm ? "hand.tap" : "info.circle")
                     .font(.system(size: 12))
-                    .foregroundColor(Color(hex: 0xFCD34D))
+                    .foregroundColor(confirm ? Color(hex: 0xFCD34D) : .white.opacity(0.75))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// "Installing Steam Linux Runtime… (prerequisite)" under the game it's installed for, with its progress.
+private struct DependencyLine: View {
+    let download: SunlightDownload
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "shippingbox")
+            Text(verbatim: String(localized: "Installing \(download.name ?? download.id)… (prerequisite)"))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if let fraction = download.progress?.fraction, download.installState == .downloading || download.installState == .paused {
+                Text(verbatim: fraction.formatted(.percent.precision(.fractionLength(0))))
+                    .monospacedDigit()
+            }
+        }
+        .font(.system(size: 12))
+        .foregroundColor(.white.opacity(0.75))
     }
 }
 

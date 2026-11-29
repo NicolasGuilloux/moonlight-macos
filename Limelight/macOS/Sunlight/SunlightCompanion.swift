@@ -37,45 +37,6 @@ enum SunlightNotice: Equatable {
     case promptClosed(SunlightPromptNote)
 }
 
-/// Downloads by game, apart from the library because their progress changes every second.
-final class SunlightDownloads: ObservableObject {
-    @Published private(set) var items: [SunlightGameKey: SunlightDownload] = [:]
-
-    subscript(key: SunlightGameKey) -> SunlightDownload? {
-        items[key]
-    }
-
-    func replaceAll(_ downloads: [SunlightDownload]) {
-        let items = Dictionary(downloads.map { ($0.key, $0) }, uniquingKeysWith: { _, last in last })
-        if items != self.items {
-            self.items = items
-        }
-    }
-
-    func update(_ download: SunlightDownload) {
-        var download = download
-        // Progress events don't repeat the hint of the attention event.
-        if download.hint == nil, let previous = items[download.key], previous.installState == download.installState {
-            download.hint = previous.hint
-        }
-        if items[download.key] != download {
-            items[download.key] = download
-        }
-    }
-
-    func setState(_ state: String, for ref: SunlightGameRef) {
-        var download = items[ref.key] ?? SunlightDownload(provider: ref.provider, id: ref.id, name: ref.name)
-        download.state = state
-        update(download)
-    }
-
-    func remove(_ key: SunlightGameKey) {
-        if items[key] != nil {
-            items[key] = nil
-        }
-    }
-}
-
 final class SunlightCompanion: ObservableObject {
     enum Status: Equatable {
         /// No companion found for this host, and none paired.
@@ -1043,6 +1004,10 @@ final class SunlightCompanion: ObservableObject {
     }
 
     private func handle(_ event: SunlightEvent) {
+        // A runtime the store installs for a game (Steam Linux Runtime): under that game's download only.
+        if downloads.applyDependency(event.kind) {
+            return
+        }
         switch event.kind {
         case .snapshot(let downloads, let sessions, let prompts):
             if let prompts {

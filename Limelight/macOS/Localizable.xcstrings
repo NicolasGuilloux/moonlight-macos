@@ -2493,6 +2493,16 @@
         }
       }
     },
+    "Installing %@… (prerequisite)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installation de %@… (prérequis)"
+          }
+        }
+      }
+    },
     "Installing games from %@'s library, in the background, will come in a future version." : {
       "localizations" : {
         "fr" : {

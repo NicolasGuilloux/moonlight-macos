@@ -82,6 +82,14 @@ struct SunlightGameRef: Decodable, Hashable {
     let provider: String
     let id: String
     var name: String?
+    /// A runtime the store installs for another game (Steam Linux Runtime), not a game of its own.
+    var dependency: Bool?
+    /// The id of the game it's installed for, when known.
+    var dependencyOf: String?
+
+    var isDependency: Bool {
+        dependency == true
+    }
 
     var key: SunlightGameKey {
         SunlightGameKey(provider: provider, id: id)
@@ -128,6 +136,9 @@ struct SunlightArtwork: Decodable, Hashable {
 struct SunlightProgress: Decodable, Hashable {
     var bytesDownloaded: Int64?
     var bytesTotal: Int64?
+    /// Bytes written to the library so far, of `bytesToStage` (Steam stages the files it downloads).
+    var bytesStaged: Int64?
+    var bytesToStage: Int64?
     var percent: Double?
     /// Bytes per second, smoothed by the server.
     var speedBps: Double?
@@ -310,6 +321,21 @@ struct SunlightDownload: Decodable, Hashable {
     var hint: String?
     /// The open prompt the request waits on, such as where to install (feature `prompts`).
     var promptId: String?
+    /// A runtime the store installs for another game (Steam Linux Runtime): never shown as a game, but
+    /// under the download of the game it's for.
+    var dependency: Bool?
+    /// The id of that game (same provider), when known.
+    var dependencyOf: String?
+
+    var isDependency: Bool {
+        dependency == true
+    }
+
+    /// The game this runtime is installed for, when known.
+    var parentKey: SunlightGameKey? {
+        guard isDependency, let parent = dependencyOf, !parent.isEmpty else { return nil }
+        return SunlightGameKey(provider: provider, id: parent)
+    }
 
     var key: SunlightGameKey {
         SunlightGameKey(provider: provider, id: id)
@@ -657,6 +683,8 @@ struct SunlightEvent {
         var name: String?
         var from: String?
         var to: String?
+        var dependency: Bool?
+        var dependencyOf: String?
     }
 
     private struct ArtworkChange: Decodable {
@@ -694,7 +722,9 @@ struct SunlightEvent {
             return .download(download, attention: type == "install.attention")
         case "download.state":
             guard let change = data(StateChange.self) else { return .other(nil) }
-            return .downloadState(SunlightGameRef(provider: change.provider, id: change.id, name: change.name), from: change.from, to: change.to)
+            let ref = SunlightGameRef(provider: change.provider, id: change.id, name: change.name, dependency: change.dependency,
+                                      dependencyOf: change.dependencyOf)
+            return .downloadState(ref, from: change.from, to: change.to)
         case "install.finished":
             return data(SunlightGameRef.self).map(Kind.installFinished) ?? .other(nil)
         case "install.expired":
