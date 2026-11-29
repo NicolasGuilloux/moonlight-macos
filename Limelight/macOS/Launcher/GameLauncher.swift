@@ -260,6 +260,7 @@ final class GameLauncherPanel: NSObject {
         }
         if app == nil || app !== model.sunlightApp {
             model.sunlightStreamGameID = nil
+            model.sunlightStreamShortcut = nil
         }
     }
 
@@ -331,8 +332,8 @@ final class GameLauncherPanel: NSObject {
         }
     }
 
-    /// The desktop and Steam Big Picture apps, shown as top bar buttons instead of games, and Sunlight's
-    /// generic app, which starts the game queued in Sunlight.
+    /// The desktop and Steam Big Picture apps, shown as top bar buttons instead of games (unless Sunlight
+    /// offers its own shortcuts), and Sunlight's generic app, which starts the game queued in Sunlight.
     @objc func setSystemApps(desktop: TemporaryApp?, bigPicture: TemporaryApp?, sunlight: TemporaryApp?) {
         model.desktopApp = desktop
         model.bigPictureApp = bigPicture
@@ -353,6 +354,9 @@ final class GameLauncherPanel: NSObject {
         if app === model.sunlightApp, let game = model.runningGame {
             return game.name
         }
+        if app === model.sunlightApp, let name = model.sunlightShortcutName {
+            return name
+        }
         return Self.displayName(for: app)
     }
 
@@ -360,6 +364,9 @@ final class GameLauncherPanel: NSObject {
     @objc func launchingGameName(for app: TemporaryApp) -> String {
         if app === model.sunlightApp, let game = model.game(model.sunlightStreamGameID) {
             return game.name
+        }
+        if app === model.sunlightApp, model.sunlightStreamShortcut != nil, let name = model.sunlightShortcutName {
+            return name
         }
         return Self.displayName(for: app)
     }
@@ -449,6 +456,9 @@ final class GameLauncherPanel: NSObject {
     private func activityKey(for app: TemporaryApp) -> String {
         if app === model.sunlightApp, let game = model.game(gameID(for: app)) {
             return game.activityKey
+        }
+        if app === model.sunlightApp, let shortcut = model.sunlightStreamShortcut, let hostID = model.hostID {
+            return SunlightGameFlags.key(hostID: hostID, game: shortcut)
         }
         return GameActivityStore.key(for: app)
     }

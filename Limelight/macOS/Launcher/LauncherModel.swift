@@ -493,6 +493,8 @@ final class GameLauncherModel: ObservableObject {
     @Published var sunlightApp: TemporaryApp?
     /// The Sunlight game a stream from this Mac is for, while it starts and runs.
     @Published var sunlightStreamGameID: String?
+    /// The Sunlight shortcut (desktop or Big Picture) a stream from this Mac is for, while it starts and runs.
+    @Published var sunlightStreamShortcut: SunlightGameKey?
 
     // Panels over the launcher.
     @Published var popover: LauncherPopover?
@@ -562,13 +564,70 @@ final class GameLauncherModel: ObservableObject {
         SteamGridDBPolicy.isEnabled(hasKey: hasKey, source: librarySource)
     }
 
-    /// The desktop and Big Picture buttons, only with Sunshine's app list.
-    var shownDesktopApp: TemporaryApp? {
-        LauncherLibraryContent.showsSunshineApps(librarySource) ? desktopApp : nil
+    /// What a top bar button starts: Sunlight's shortcut when the companion lists them, else Sunshine's app.
+    /// Nil hides the button.
+    func systemTarget(_ button: LauncherSystemButton) -> LauncherSystemTarget<TemporaryApp>? {
+        LauncherSystemButtons.target(for: button, source: librarySource, shortcuts: companion.shortcuts,
+                                     sunshineApp: button == .desktop ? desktopApp : bigPictureApp)
     }
 
-    var shownBigPictureApp: TemporaryApp? {
-        LauncherLibraryContent.showsSunshineApps(librarySource) ? bigPictureApp : nil
+    func isRunning(_ button: LauncherSystemButton) -> Bool {
+        switch systemTarget(button) {
+        case .sunshine(let app):
+            return runningID != nil && runningID == app.id
+        case .sunlight(let shortcut):
+            if companion.activeSession(for: shortcut.key) != nil {
+                return true
+            }
+            return sunlightStreamShortcut == shortcut.key && runningID != nil && runningID == sunlightApp?.id
+        case nil:
+            return false
+        }
+    }
+
+    /// Opens the desktop or Big Picture: Sunshine's app directly, or Sunlight's shortcut like a Sunlight game.
+    func open(_ button: LauncherSystemButton) {
+        closePanels()
+        switch systemTarget(button) {
+        case .sunshine(let app):
+            onPlay?(app)
+        case .sunlight(let shortcut):
+            if isRunning(button), let sunlightApp, runningID == sunlightApp.id {
+                // Already streamed through Sunlight's app: resume.
+                onPlay?(sunlightApp)
+            } else {
+                launchWithSunlight(shortcut.key, name: shortcut.name, gameID: nil)
+            }
+        case nil:
+            break
+        }
+    }
+
+    func quit(_ button: LauncherSystemButton) {
+        closePanels()
+        switch systemTarget(button) {
+        case .sunshine(let app):
+            onQuit?(app)
+        case .sunlight(let shortcut):
+            if let sunlightApp, runningID == sunlightApp.id, isRunning(button) {
+                onQuit?(sunlightApp)
+            } else if companion.activeSession(for: shortcut.key) != nil {
+                perform(String(localized: "Couldn't stop \(shortcut.name)")) {
+                    try await self.companion.stop(shortcut.key)
+                } done: {
+                    self.showToast(String(localized: "\(shortcut.name) was closed on \(self.hostLabel)"))
+                }
+            }
+        case nil:
+            break
+        }
+    }
+
+    /// The name of the Sunlight shortcut streamed from this Mac, or running on the host.
+    var sunlightShortcutName: String? {
+        let key = sunlightStreamShortcut ?? companion.activeSession.flatMap { $0.provider == SunlightShortcuts.provider ? $0.key : nil }
+        guard let key else { return nil }
+        return companion.shortcuts?.first { $0.key == key }?.name ?? companion.activeSession(for: key)?.name
     }
 
     /// The host's name, or a generic one before a host is chosen.
@@ -907,11 +966,13 @@ final class GameLauncherModel: ObservableObject {
             onPlay?(sunlightApp)
             return
         }
-        launchWithSunlight(game)
+        if let key = game.sunlightKey {
+            launchWithSunlight(key, name: game.name, gameID: game.id)
+        }
     }
 
-    private func launchWithSunlight(_ game: LauncherGame) {
-        guard let key = game.sunlightKey else { return }
+    /// Queues a game (`gameID`) or a shortcut (no `gameID`) in Sunlight, then streams the app it names.
+    private func launchWithSunlight(_ key: SunlightGameKey, name: String, gameID: String?) {
         guard sunlightApp != nil else {
             showToast(String(localized: "Add an app named “Sunlight” in Sunshine, running “sunlight launch”, to start Sunlight's games."))
             return
@@ -922,14 +983,16 @@ final class GameLauncherModel: ObservableObject {
                 await MainActor.run {
                     let app = self.hostApps.first { ($0.name ?? "").caseInsensitiveCompare(appName) == .orderedSame } ?? self.sunlightApp
                     guard let app else { return }
-                    // Sunlight's app already runs another game: it's quit, and started again for this one.
-                    let restart = self.runningID != nil && self.runningID == app.id && self.runningGameID != game.id
-                    self.sunlightStreamGameID = game.id
+                    // Sunlight's app already runs something else: it's quit, and started again for this one.
+                    let isRunning = gameID.map { self.runningGameID == $0 } ?? (self.companion.activeSession(for: key) != nil)
+                    let restart = self.runningID != nil && self.runningID == app.id && !isRunning
+                    self.sunlightStreamGameID = gameID
+                    self.sunlightStreamShortcut = gameID == nil ? key : nil
                     self.onPlaySunlight?(app, restart)
                 }
             } catch {
                 await MainActor.run {
-                    self.showToast(String(localized: "Couldn't start \(game.name): \(error.localizedDescription)"))
+                    self.showToast(String(localized: "Couldn't start \(name): \(error.localizedDescription)"))
                 }
             }
         }

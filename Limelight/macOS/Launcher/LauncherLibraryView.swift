@@ -36,11 +36,10 @@ struct LauncherTopBar: View {
                     model.settingsOpen = true
                 }
 
-                if let bigPicture = model.shownBigPictureApp {
-                    SystemAppButton(model: model, app: bigPicture, title: String(localized: "Big Picture"), symbol: "gamecontroller")
-                }
-                if let desktop = model.shownDesktopApp {
-                    SystemAppButton(model: model, app: desktop, title: String(localized: "Desktop"), symbol: "display")
+                ForEach(LauncherSystemButton.allCases, id: \.self) { button in
+                    if model.systemTarget(button) != nil {
+                        SystemAppButton(model: model, button: button)
+                    }
                 }
             }
 
@@ -156,17 +155,29 @@ private struct FilterControl: View {
 }
 
 /// The host's desktop or Steam Big Picture: opens or resumes it; right-click to quit. Green while running.
+/// The desktop or Big Picture: Sunshine's app, or Sunlight's shortcut when the companion has them.
 private struct SystemAppButton: View {
     @ObservedObject var model: GameLauncherModel
-    let app: TemporaryApp
-    let title: String
-    let symbol: String
+    let button: LauncherSystemButton
+
+    private var title: String {
+        switch button {
+        case .bigPicture: return String(localized: "Big Picture")
+        case .desktop: return String(localized: "Desktop")
+        }
+    }
+
+    private var symbol: String {
+        switch button {
+        case .bigPicture: return "gamecontroller"
+        case .desktop: return "display"
+        }
+    }
 
     var body: some View {
-        let running = model.runningID != nil && model.runningID == app.id && model.runningGameID == app.id
+        let running = model.isRunning(button)
         Button {
-            model.closePanels()
-            model.onPlay?(app)
+            model.open(button)
         } label: {
             HStack(spacing: 6) {
                 if running {
@@ -190,10 +201,10 @@ private struct SystemAppButton: View {
         .help(running ? String(localized: "\(title) is running. Click to resume, or right-click to quit.") : String(localized: "Open \(title)"))
         .contextMenu {
             Button(running ? String(localized: "Resume \(title)") : String(localized: "Open \(title)")) {
-                model.onPlay?(app)
+                model.open(button)
             }
             Button(String(localized: "Quit \(title)")) {
-                model.onQuit?(app)
+                model.quit(button)
             }
             .disabled(!running)
         }
