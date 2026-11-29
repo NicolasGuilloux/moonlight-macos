@@ -791,6 +791,16 @@ final class GameLauncherModel: ObservableObject {
         }
     }
 
+    /// The pinned games of the shelf: the horizontal row under the selected game.
+    var pinnedGames: [LauncherGame] {
+        shelfGames.filter(\.isPinned)
+    }
+
+    /// The other games of the shelf: the grid below the row.
+    var unpinnedGames: [LauncherGame] {
+        shelfGames.filter { !$0.isPinned }
+    }
+
     /// Sunlight's categories and tags of the games, most used first.
     var labels: [String] {
         var counts: [String: Int] = [:]
@@ -902,12 +912,13 @@ final class GameLauncherModel: ObservableObject {
         searchFocusRequest += 1
     }
 
-    /// Moves the selection on the shelf with the arrow keys.
+    /// Moves the selection along the pinned row with the arrow keys, or the whole shelf when nothing is pinned.
     func moveSelection(by offset: Int) {
-        let list = shelfGames
+        let pinned = pinnedGames
+        let list = pinned.isEmpty ? shelfGames : pinned
         guard !list.isEmpty else { return }
-        let index = list.firstIndex { $0.id == selectedID } ?? 0
-        let next = min(max(index + offset, 0), list.count - 1)
+        // From a game of the grid, the row starts at its first game.
+        let next = list.firstIndex { $0.id == selectedID }.map { min(max($0 + offset, 0), list.count - 1) } ?? 0
         selectedID = list[next].id
         heroMenuOpen = false
     }

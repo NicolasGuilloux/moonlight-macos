@@ -316,12 +316,53 @@ struct LibraryHeroScreen: View {
     let size: CGSize
 
     static let shelfHeight: CGFloat = 196
+    /// How much of the grid's title shows under the first page, so it reads as more to scroll to.
+    static let gridPeek: CGFloat = 44
+
+    /// How far the page is scrolled, to fade a backdrop in under the top bar.
+    @State private var scrolled: CGFloat = 0
 
     var body: some View {
-        let game = model.selectedGame
-        let artHeight = size.height * 0.87
+        let pinned = model.pinnedGames
+        let others = model.unpinnedGames
+        let pageHeight = others.isEmpty ? size.height : size.height - Self.gridPeek
 
-        ZStack(alignment: .topLeading) {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 0) {
+                hero(height: pageHeight, hasShelf: !pinned.isEmpty)
+                    .frame(width: size.width, height: pageHeight)
+                    .clipped()
+
+                if !others.isEmpty {
+                    LibraryGridSection(model: model, artwork: artwork, games: others, width: size.width - 80)
+                        .padding(.horizontal, 40)
+                        .padding(.top, 10)
+                        .padding(.bottom, 40)
+                }
+            }
+            .background(ScrollOffsetReader { scrolled = $0 })
+        }
+        .background(LauncherPalette.heroBackground)
+        .overlay(alignment: .top) {
+            // The covers scrolled up don't show through the top bar.
+            LinearGradient(stops: [
+                .init(color: LauncherPalette.heroBackground, location: 0),
+                .init(color: LauncherPalette.heroBackground.opacity(0.85), location: 0.6),
+                .init(color: LauncherPalette.heroBackground.opacity(0), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+            .frame(height: LauncherTopBar.height + 36)
+            .opacity(min(max(scrolled / 120, 0), 1))
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// The selected game over its artwork, with the pinned games in a row at the bottom.
+    private func hero(height: CGFloat, hasShelf: Bool) -> some View {
+        let game = model.selectedGame
+        let artHeight = height * 0.87
+        let shelfHeight = hasShelf ? Self.shelfHeight : 0
+
+        return ZStack(alignment: .topLeading) {
             LauncherPalette.heroBackground
 
             HeroArt(game: game, artwork: artwork)
@@ -354,12 +395,12 @@ struct LibraryHeroScreen: View {
                     .foregroundColor(.white.opacity(0.6))
                     .frame(width: size.width - 24, alignment: .trailing)
                     // Above the shelf, which covers it in a short window.
-                    .offset(y: min(artHeight * 0.73, size.height - Self.shelfHeight - 34))
+                    .offset(y: min(artHeight * 0.73, height - shelfHeight - 34))
             }
 
             if let game {
-                let detailsHeight = max(size.height - Self.shelfHeight - 30, 0)
-                HeroDetails(model: model, artwork: artwork, game: game, height: size.height,
+                let detailsHeight = max(height - shelfHeight - 30, 0)
+                HeroDetails(model: model, artwork: artwork, game: game, height: height,
                             room: detailsHeight - LauncherTopBar.height - 8)
                     .id(game.id)
                     .transition(.opacity)
@@ -368,11 +409,96 @@ struct LibraryHeroScreen: View {
                     .frame(width: size.width, height: detailsHeight, alignment: .bottomLeading)
             }
 
-            GameShelf(model: model, artwork: artwork)
-                .frame(width: size.width, height: Self.shelfHeight)
-                .offset(y: size.height - Self.shelfHeight - 12)
+            if hasShelf {
+                GameShelf(model: model, artwork: artwork)
+                    .frame(width: size.width, height: Self.shelfHeight)
+                    .offset(y: height - Self.shelfHeight - 12)
+            }
         }
         .animation(.easeOut(duration: 0.25), value: game?.id)
+    }
+}
+
+/// How far the enclosing scroll view is scrolled. SwiftUI doesn't update its content's geometry when AppKit
+/// scrolls it, so this follows the clip view's bounds.
+private struct ScrollOffsetReader: NSViewRepresentable {
+    let onChange: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> ReaderView {
+        ReaderView()
+    }
+
+    func updateNSView(_ view: ReaderView, context: Context) {
+        view.onChange = onChange
+    }
+
+    final class ReaderView: NSView {
+        var onChange: ((CGFloat) -> Void)?
+        private var observer: NSObjectProtocol?
+        private var last: CGFloat = 0
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observer.map(NotificationCenter.default.removeObserver)
+            observer = nil
+            guard window != nil, let clip = enclosingScrollView?.contentView else { return }
+            clip.postsBoundsChangedNotifications = true
+            observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
+                self?.report(clip)
+            }
+            report(clip)
+        }
+
+        private func report(_ clip: NSClipView) {
+            // Flipped document: the origin's y is how far it's scrolled. Only big enough changes, so scrolling
+            // doesn't redraw the page on every pixel once the backdrop is fully shown.
+            let offset = min(max(clip.bounds.origin.y, 0), 200)
+            guard abs(offset - last) >= 4 || (offset == 0) != (last == 0) else { return }
+            last = offset
+            onChange?(offset)
+        }
+
+        deinit {
+            observer.map(NotificationCenter.default.removeObserver)
+        }
+    }
+}
+
+/// The games that aren't pinned, in a grid under the first page.
+private struct LibraryGridSection: View {
+    @ObservedObject var model: GameLauncherModel
+    @ObservedObject var artwork: LauncherArtwork
+    let games: [LauncherGame]
+    let width: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(model.pinnedGames.isEmpty ? LocalizedStringKey("Library") : "Games")
+                    .font(.system(size: 20, weight: .bold))
+                Text(games.count == 1 ? String(localized: "1 game") : String(localized: "\(games.count) games"))
+                    .font(.system(size: 13))
+                    .foregroundColor(.white.opacity(0.62))
+            }
+            LibraryGrid(model: model, artwork: artwork, games: games, width: width)
+        }
+    }
+}
+
+/// Covers in as many columns as fit.
+private struct LibraryGrid: View {
+    @ObservedObject var model: GameLauncherModel
+    @ObservedObject var artwork: LauncherArtwork
+    let games: [LauncherGame]
+    let width: CGFloat
+
+    var body: some View {
+        let columns = max(3, min(7, Int((width + 16) / (170 + 16))))
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: columns), alignment: .leading, spacing: 18) {
+            ForEach(games) { game in
+                GridTile(model: model, artwork: artwork, game: game)
+            }
+        }
     }
 }
 
@@ -479,7 +605,7 @@ enum LauncherChips {
     }
 }
 
-/// The row of covers at the bottom of the library: click to select, double-click for details.
+/// The row of pinned covers at the bottom of the first page: click to select, double-click for details.
 private struct GameShelf: View {
     @ObservedObject var model: GameLauncherModel
     @ObservedObject var artwork: LauncherArtwork
@@ -488,7 +614,7 @@ private struct GameShelf: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 20) {
-                    ForEach(model.shelfGames) { game in
+                    ForEach(model.pinnedGames) { game in
                         ShelfTile(model: model, artwork: artwork, game: game, isSelected: game.id == model.selectedGame?.id)
                             .id(game.id)
                     }
@@ -609,8 +735,7 @@ struct LibraryPlayingScreen: View {
     }
 
     private var installedSection: some View {
-        let columns = max(3, min(6, Int((size.width - 80 + 16) / (170 + 16))))
-        return VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("Installed")
                     .font(.system(size: 20, weight: .bold))
@@ -619,11 +744,7 @@ struct LibraryPlayingScreen: View {
                     .font(.system(size: 13))
                     .foregroundColor(.white.opacity(0.62))
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: columns), alignment: .leading, spacing: 18) {
-                ForEach(model.installedGames) { game in
-                    GridTile(model: model, artwork: artwork, game: game)
-                }
-            }
+            LibraryGrid(model: model, artwork: artwork, games: model.installedGames, width: size.width - 80)
         }
     }
 }
@@ -703,6 +824,7 @@ private struct GridTile: View {
         VStack(alignment: .leading, spacing: 8) {
             CoverArt(game: game, artwork: artwork, cornerRadius: 20, titleSize: 20)
                 .aspectRatio(2 / 3, contentMode: .fit)
+                .notInstalledStyle(game)
                 .overlay(alignment: .bottom) {
                     CoverStateOverlay(model: model, downloads: model.companion.downloads, game: game)
                         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -722,10 +844,14 @@ private struct GridTile: View {
             Text(verbatim: game.name)
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
-            Text(verbatim: LauncherFormat.activityLine(game.activity))
-                .font(.system(size: 12))
-                .foregroundColor(.white.opacity(0.65))
-                .lineLimit(1)
+            if game.isInstalled {
+                Text(verbatim: LauncherFormat.activityLine(game.activity))
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.65))
+                    .lineLimit(1)
+            } else {
+                InstallLine(model: model, downloads: model.companion.downloads, game: game)
+            }
         }
         .opacity(game.isHidden ? 0.45 : 1)
         .contentShape(Rectangle())
