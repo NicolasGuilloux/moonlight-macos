@@ -151,6 +151,7 @@
 				macOS/Sunlight/SunlightLibrarySource.swift,
 				macOS/Sunlight/SunlightProbe.swift,
 				macOS/Sunlight/SunlightShortcuts.swift,
+				macOS/Sunlight/SunlightPrompts.swift,
 				macOS/Sunlight/SunlightModels.swift,
 				macOS/Sunlight/SunlightPairing.swift,
 				macOS/Sunlight/SunlightStore.swift,

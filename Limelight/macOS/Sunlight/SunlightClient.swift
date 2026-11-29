@@ -374,6 +374,30 @@ final class SunlightClient {
         let _: Empty = try await send("POST", Self.gamePath(key) + "/stop")
     }
 
+    // MARK: Prompts
+
+    /// The open prompts (`prompts`).
+    func prompts() async throws -> [SunlightPrompt] {
+        let list: SunlightPromptList = try await send("GET", "/v1/prompts")
+        return list.prompts ?? []
+    }
+
+    func prompt(_ id: String) async throws -> SunlightPrompt {
+        try await send("GET", "/v1/prompts/\(Self.escape(id))")
+    }
+
+    /// 400 `invalid_option` for an unknown or disabled option, 404 `prompt_not_found`, 409 `prompt_closed`
+    /// when another device answered first or the prompt expired.
+    @discardableResult
+    func answerPrompt(_ id: String, option: String) async throws -> SunlightPrompt? {
+        try await sendAllowingEmpty("POST", "/v1/prompts/\(Self.escape(id))/answer", body: SunlightPromptAnswer(option: option))
+    }
+
+    /// Aborts the operation that asked, such as an install request.
+    func cancelPrompt(_ id: String) async throws {
+        let _: Empty = try await send("POST", "/v1/prompts/\(Self.escape(id))/cancel")
+    }
+
     // MARK: Images and events
 
     /// Resolves a URL the API gave: absolute, or relative to the server such as `/v1/games/custom/x/artwork/portrait`.

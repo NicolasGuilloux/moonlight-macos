@@ -308,6 +308,8 @@ struct SunlightDownload: Decodable, Hashable {
     var updatedAt: SunlightDate?
     /// Set when the store client seems to wait for a confirmation on the PC.
     var hint: String?
+    /// The open prompt the request waits on, such as where to install (feature `prompts`).
+    var promptId: String?
 
     var key: SunlightGameKey {
         SunlightGameKey(provider: provider, id: id)
@@ -492,6 +494,85 @@ struct SunlightPairStatus: Decodable, Equatable {
     var fingerprint: String?
 }
 
+// MARK: - Prompts
+
+/// A choice of a prompt (feature `prompts`).
+struct SunlightPromptOption: Decodable, Hashable, Identifiable {
+    let id: String
+    var label: String
+    var detail: String?
+    var recommended: Bool?
+    var disabled: Bool?
+    var disabledReason: String?
+
+    var isRecommended: Bool { recommended == true }
+    var isDisabled: Bool { disabled == true }
+}
+
+/// A question a provider asks during an operation, such as where to install a game (feature `prompts`).
+/// The first device to answer wins; an unanswered prompt expires, which aborts its operation.
+struct SunlightPrompt: Decodable, Hashable, Identifiable {
+    enum Kind: String {
+        case choice
+        /// Options "ok" and "cancel".
+        case confirm
+        case unknown
+    }
+
+    let id: String
+    var provider: String
+    var gameId: String?
+    var gameName: String?
+    var kind: String?
+    var title: String
+    var message: String?
+    var options: [SunlightPromptOption]
+    var createdAt: SunlightDate?
+    var expiresAt: SunlightDate?
+    /// open, answered, cancelled or expired.
+    var state: String?
+    var answer: String?
+
+    var promptKind: Kind {
+        Kind(rawValue: kind ?? "") ?? .unknown
+    }
+
+    var isOpen: Bool {
+        (state ?? "open") == "open"
+    }
+
+    /// The game the prompt is about, if any.
+    var gameKey: SunlightGameKey? {
+        gameId.flatMap { $0.isEmpty ? nil : SunlightGameKey(provider: provider, id: $0) }
+    }
+
+    func option(_ id: String) -> SunlightPromptOption? {
+        options.first { $0.id == id }
+    }
+
+    /// The option chosen until the user picks another: the recommended one, else the first that can be chosen.
+    var defaultOption: SunlightPromptOption? {
+        options.first { $0.isRecommended && !$0.isDisabled } ?? options.first { !$0.isDisabled }
+    }
+}
+
+/// `GET /v1/prompts`: the open prompts.
+struct SunlightPromptList: Decodable {
+    var prompts: [SunlightPrompt]?
+}
+
+/// `prompt.closed`: answered (here or on another device), cancelled or expired.
+struct SunlightPromptClosure: Decodable, Hashable {
+    let id: String
+    var state: String?
+    var answer: String?
+}
+
+/// `POST /v1/prompts/{id}/answer`.
+struct SunlightPromptAnswer: Encodable {
+    var option: String
+}
+
 /// `{"error": {"code", "message"}}`.
 struct SunlightErrorBody: Decodable {
     struct Detail: Decodable {
@@ -561,6 +642,10 @@ struct SunlightEvent {
         /// A session was added to the game's play history; `activity` is its new summary.
         case activityUpdated(SunlightGameRef, SunlightActivity?)
         case pairingRequested
+        /// A provider asks a question (`prompts`).
+        case promptCreated(SunlightPrompt)
+        /// A prompt was answered, cancelled or expired, on this device or another.
+        case promptClosed(SunlightPromptClosure)
         /// An event this version doesn't know, with its game when it has one.
         case other(SunlightGameRef?)
     }
@@ -585,6 +670,11 @@ struct SunlightEvent {
         let id: String
         var name: String?
         var activity: SunlightActivity?
+    }
+
+    /// `prompt.created` sends `{"prompt": {...}}`.
+    private struct PromptCreated: Decodable {
+        var prompt: SunlightPrompt
     }
 
     private struct Snapshot: Decodable {
@@ -634,6 +724,12 @@ struct SunlightEvent {
             return .activityUpdated(SunlightGameRef(provider: change.provider, id: change.id, name: change.name), change.activity)
         case "pairing.requested":
             return .pairingRequested
+        case "prompt.created":
+            // The prompt itself is also accepted, in case a server sends it bare.
+            guard let prompt = data(PromptCreated.self)?.prompt ?? data(SunlightPrompt.self) else { return .other(nil) }
+            return .promptCreated(prompt)
+        case "prompt.closed":
+            return data(SunlightPromptClosure.self).map(Kind.promptClosed) ?? .other(nil)
         default:
             return .other(data(SunlightGameRef.self))
         }

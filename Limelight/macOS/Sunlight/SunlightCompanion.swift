@@ -31,6 +31,10 @@ enum SunlightNotice: Equatable {
     case uninstallFinished(String)
     case gameStarted(String)
     case unpaired(String)
+    /// A provider asks a question; the sheet shows it, so this only notifies when the app isn't in front.
+    case promptCreated(SunlightPrompt)
+    /// A question closed without this Mac's answer.
+    case promptClosed(SunlightPromptNote)
 }
 
 /// Downloads by game, apart from the library because their progress changes every second.
@@ -107,6 +111,8 @@ final class SunlightCompanion: ObservableObject {
     /// Trying Sunshine's pairing with a companion that isn't paired yet.
     @Published private(set) var isTryingSunshine = false
     let downloads = SunlightDownloads()
+    /// The questions providers ask, on servers with `prompts`.
+    let prompts = SunlightPrompts()
 
     var onNotice: ((SunlightNotice) -> Void)?
     /// A game's artwork changed on the server.
@@ -141,6 +147,12 @@ final class SunlightCompanion: ObservableObject {
         self.discovery = discovery
         self.prober = prober
         self.identities = identities
+        prompts.onNote = { [weak self] note in
+            self?.onNotice?(.promptClosed(note))
+        }
+        prompts.onCreated = { [weak self] prompt in
+            self?.onNotice?(.promptCreated(prompt))
+        }
     }
 
     deinit {
@@ -477,6 +489,7 @@ final class SunlightCompanion: ObservableObject {
                     self.libraries = system?.libraries ?? []
                     self.status = .connected
                     self.retryTimer?.invalidate()
+                    self.prompts.attach(client, info: info)
                     self.openEventStream(client)
                 }
             } catch {
@@ -501,6 +514,7 @@ final class SunlightCompanion: ObservableObject {
         retryTimer?.invalidate()
         retryTimer = nil
         client = nil
+        prompts.detach()
         isTryingSunshine = false
     }
 
@@ -520,6 +534,9 @@ final class SunlightCompanion: ObservableObject {
                     self.status = .connected
                     self.refreshLibrary()
                 }
+                // A prompt created between GET /v1/prompts and the stream's start isn't in it: read them again
+                // (nothing without `prompts`).
+                self.prompts.reload()
                 hasOpened = true
             case .waiting:
                 self.status = .unreachable(String(localized: "Reconnecting to Sunlight…"))
@@ -1072,6 +1089,10 @@ final class SunlightCompanion: ObservableObject {
             }
         case .pairingRequested:
             break
+        case .promptCreated(let prompt):
+            prompts.received(prompt)
+        case .promptClosed(let closure):
+            prompts.closed(closure)
         case .marksUpdated(let marks):
             let key = SunlightGameKey(provider: marks.provider, id: marks.id)
             if let index = games.firstIndex(where: { $0.key == key }) {
