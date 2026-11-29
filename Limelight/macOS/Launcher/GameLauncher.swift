@@ -533,6 +533,23 @@ final class GameLauncherPanel: NSObject {
             }
         case .unpaired(let reason):
             message = reason
+        case .promptCreated(let prompt):
+            // The sheet shows it (the sheet window then takes the key): a notification only when the app isn't in front.
+            if !NSApp.isActive {
+                LauncherNotifications.post(title: String(localized: "Sunlight Asks"), body: prompt.title)
+            }
+            return
+        case .promptClosed(let note):
+            switch note {
+            case .answeredElsewhere(let title):
+                message = String(localized: "Answered on another device: \(title)")
+            case .cancelledElsewhere(let title):
+                message = String(localized: "Cancelled on another device: \(title)")
+            case .expired(let title):
+                message = String(localized: "No answer in time: \(title)")
+            case .closed(let title):
+                message = String(localized: "This question was closed: \(title)")
+            }
         }
         model.showToast(message)
         if let notification, !(NSApp.isActive && view.window?.isKeyWindow == true) {
@@ -617,6 +634,7 @@ struct GameLauncherView: View {
                         .transition(.opacity.combined(with: .offset(y: 10)))
                 }
             }
+            .modifier(SunlightPromptPresenter(prompts: model.companion.prompts, hostLabel: model.hostLabel))
             .overlayPreferenceValue(SearchButtonAnchorKey.self) { anchor in
                 GeometryReader { proxy in
                     if model.popover == .search, let anchor {

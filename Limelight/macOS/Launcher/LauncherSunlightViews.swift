@@ -238,6 +238,9 @@ struct GameActionButtons: View {
                         }
                     }
                 }
+                if let key = game.sunlightKey {
+                    GamePromptButton(prompts: model.companion.prompts, key: key, download: downloads[key], height: height, fontSize: large ? 16 : 13)
+                }
                 GameMoreButton(model: model, game: game, size: large ? 44 : 32, includesDetails: !large)
             }
             if state.isBusy {
@@ -245,6 +248,48 @@ struct GameActionButtons: View {
             } else if state == .updateRequired {
                 UpdateRequiredHint(reason: model.updateUnavailableReason(game), large: large)
             }
+            if let key = game.sunlightKey {
+                GamePromptLine(prompts: model.companion.prompts, key: key, download: downloads[key], large: large)
+            }
+        }
+    }
+}
+
+/// Opens the question a provider asks about the game ("Choose Location" while an install waits on it).
+struct GamePromptButton: View {
+    @ObservedObject var prompts: SunlightPrompts
+    let key: SunlightGameKey
+    let download: SunlightDownload?
+    var height: CGFloat = 32
+    var fontSize: CGFloat = 13
+
+    var body: some View {
+        if let prompt = prompts.prompt(for: key, download: download) {
+            let installing = download?.installState == .installRequested || download?.promptId == prompt.id
+            GlassButton(title: installing ? String(localized: "Choose Location") : String(localized: "Answer"),
+                        systemImage: installing ? "externaldrive" : "questionmark.circle", height: height, fontSize: fontSize,
+                        tint: Color(hex: 0xFCD34D)) {
+                prompts.present(prompt.id)
+            }
+            .help(Text(verbatim: prompt.title))
+        }
+    }
+}
+
+/// The question a provider waits on for the game, under its download.
+struct GamePromptLine: View {
+    @ObservedObject var prompts: SunlightPrompts
+    let key: SunlightGameKey
+    let download: SunlightDownload?
+    var large = false
+
+    var body: some View {
+        if let prompt = prompts.prompt(for: key, download: download) {
+            Label(prompt.title, systemImage: "questionmark.bubble")
+                .font(.system(size: large ? 13 : 12))
+                .foregroundColor(Color(hex: 0xFCD34D))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -624,5 +669,217 @@ enum SunlightStatusText {
             return String(localized: "Connected")
         case .unreachable: return String(localized: "Paired, can't be reached")
         }
+    }
+}
+
+// MARK: - Prompts
+
+/// Shows the provider prompt to answer (feature `prompts`) in a sheet over the launcher.
+struct SunlightPromptPresenter: ViewModifier {
+    @ObservedObject var prompts: SunlightPrompts
+    let hostLabel: String
+
+    func body(content: Content) -> some View {
+        content.sheet(item: Binding(get: { prompts.presented }, set: { _ in
+            // The sheet only closes through its buttons, or when the prompt closes.
+        })) { prompt in
+            SunlightPromptSheet(prompts: prompts, promptID: prompt.id, hostLabel: hostLabel)
+        }
+    }
+}
+
+/// A provider's question, such as which library a game is installed into: its options with their details,
+/// the recommended one chosen first, disabled ones greyed with their reason, and Cancel, which aborts the
+/// operation that asked. Later puts the question off; the game's page opens it again.
+struct SunlightPromptSheet: View {
+    @ObservedObject var prompts: SunlightPrompts
+    let promptID: String
+    let hostLabel: String
+    @State private var selection: String?
+
+    var body: some View {
+        if let prompt = prompts.prompt(promptID) {
+            content(prompt)
+                .padding(22)
+                .frame(width: 480, alignment: .leading)
+                .onAppear { selection = prompt.defaultOption?.id }
+                .onChange(of: prompt) { prompt in
+                    // Read again after a refusal: an option may have been disabled meanwhile.
+                    if selection.flatMap(prompt.option)?.isDisabled != false {
+                        selection = prompt.defaultOption?.id
+                    }
+                }
+        }
+    }
+
+    private var isBusy: Bool {
+        prompts.busyID == promptID
+    }
+
+    private func content(_ prompt: SunlightPrompt) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: prompt.promptKind == .confirm ? "questionmark.circle.fill" : "externaldrive.fill.badge.questionmark")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundColor(Color(hex: 0xFCD34D))
+                    .frame(width: 34)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: prompt.title)
+                        .font(.system(size: 16, weight: .bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let message = prompt.message, !message.isEmpty {
+                        Text(verbatim: message)
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(verbatim: [prompt.gameName, hostLabel].compactMap { $0 }.joined(separator: " · "))
+                        .font(.system(size: 11.5))
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            if prompt.promptKind != .confirm {
+                VStack(spacing: 6) {
+                    ForEach(prompt.options) { option in
+                        PromptOptionRow(option: option, selected: selection == option.id) {
+                            selection = option.id
+                        }
+                        .disabled(isBusy)
+                    }
+                }
+            }
+
+            if let error = prompts.errors[promptID] {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12))
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let expires = prompt.expiresAt?.date {
+                Text("Without an answer, Sunlight cancels at \(expires.formatted(date: .omitted, time: .shortened)).")
+                    .font(.system(size: 11.5))
+                    .foregroundColor(.secondary)
+            }
+
+            buttons(prompt)
+        }
+    }
+
+    @ViewBuilder
+    private func buttons(_ prompt: SunlightPrompt) -> some View {
+        HStack(spacing: 10) {
+            Button(String(localized: "Later")) {
+                prompts.later()
+            }
+            .help(Text("Keep the question for later: open it again from the game's page"))
+            Spacer()
+            if isBusy {
+                ProgressView().controlSize(.small)
+            }
+            if prompt.promptKind == .confirm {
+                // The prompt's own options: "cancel" is an answer here.
+                let cancel = prompt.option("cancel")
+                let others = prompt.options.filter { $0.id != "cancel" }
+                if let cancel {
+                    Button(cancel.label) { answer(cancel.id) }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(isBusy || cancel.isDisabled)
+                } else {
+                    cancelButton
+                }
+                ForEach(others) { option in
+                    let button = Button(option.label) { answer(option.id) }
+                        .disabled(isBusy || option.isDisabled)
+                        .help(option.disabledReason.map { Text(verbatim: $0) } ?? Text(verbatim: option.detail ?? ""))
+                    if option.id == prompt.defaultOption?.id {
+                        button.keyboardShortcut(.defaultAction)
+                    } else {
+                        button
+                    }
+                }
+            } else {
+                cancelButton
+                let chosen = selection.flatMap(prompt.option)
+                Button(String(localized: "Choose")) {
+                    if let chosen {
+                        answer(chosen.id)
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(isBusy || chosen == nil || chosen?.isDisabled == true)
+            }
+        }
+    }
+
+    private var cancelButton: some View {
+        Button(String(localized: "Cancel")) {
+            Task { await prompts.cancel(promptID) }
+        }
+        .keyboardShortcut(.cancelAction)
+        .disabled(isBusy)
+        .help(Text("Cancel the operation that asked"))
+    }
+
+    private func answer(_ option: String) {
+        Task { await prompts.answer(promptID, option: option) }
+    }
+}
+
+/// An option of a choice prompt: a radio row with its detail, and why it can't be chosen.
+private struct PromptOptionRow: View {
+    let option: SunlightPromptOption
+    let selected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: 15))
+                    .foregroundColor(selected ? .accentColor : .secondary)
+                    .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: option.label)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if option.isRecommended {
+                            Text("Recommended")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(Color.accentColor))
+                        }
+                    }
+                    if let detail = option.detail, !detail.isEmpty {
+                        Text(verbatim: detail)
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                    if option.isDisabled, let reason = option.disabledReason, !reason.isEmpty {
+                        Text(verbatim: reason)
+                            .font(.system(size: 12))
+                            .foregroundColor(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(selected ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.1)))
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(option.isDisabled)
+        .opacity(option.isDisabled ? 0.55 : 1)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
