@@ -89,7 +89,11 @@ final class SunlightCompanion: ObservableObject {
     @Published private(set) var record: SunlightRecord?
     @Published private(set) var advertisement: SunlightAdvertisement?
     @Published private(set) var info: SunlightInfo?
+    /// The games, without the shortcuts.
     @Published private(set) var games: [SunlightGame] = []
+    /// The desktop and Steam Big Picture of GET /v1/shortcuts, for the top bar buttons. Nil when the server
+    /// doesn't have `shortcuts`: the buttons then use Sunshine's apps.
+    @Published private(set) var shortcuts: [SunlightGame]?
     @Published private(set) var providers: [String: SunlightProvider] = [:]
     @Published private(set) var sessions: [String: SunlightSession] = [:]
     @Published private(set) var pendingLaunch: SunlightPendingLaunch?
@@ -240,6 +244,7 @@ final class SunlightCompanion: ObservableObject {
         disconnect()
         generation += 1
         self.host = host
+        shortcuts = nil
         pairing.reset()
         record = host.flatMap { store.record(forHost: $0.uuid) }
         advertisement = nil
@@ -433,12 +438,14 @@ final class SunlightCompanion: ObservableObject {
                 let loaded = try await (providers, games, downloads, sessions)
                 let system = try? await client.system()
                 let disks = info.has("libraries") ? try? await client.libraries() : nil
+                let shortcuts = await SunlightShortcuts.load(from: client, info: info)
                 await MainActor.run { [weak self] in
                     guard let self, self.generation == generation else { return }
                     self.info = info
                     self.disks = disks
                     self.providers = Dictionary(loaded.0.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                    self.games = loaded.1
+                    self.games = loaded.1.filter { !$0.isShortcut }
+                    self.shortcuts = shortcuts
                     self.downloads.replaceAll(loaded.2)
                     self.applySessions(loaded.3)
                     self.libraries = system?.libraries ?? []
@@ -691,6 +698,7 @@ final class SunlightCompanion: ObservableObject {
         }
         info = nil
         games = []
+        shortcuts = nil
         providers = [:]
         sessions = [:]
         pendingLaunch = nil
@@ -732,13 +740,15 @@ final class SunlightCompanion: ObservableObject {
         guard let client else { return }
         let generation = generation
         let usesLibraries = has("libraries")
+        let info = info
         Task { [weak self] in
             do {
-                let games = try await client.games(refresh: rescan)
+                let games = try await client.games(refresh: rescan).filter { !$0.isShortcut }
                 let downloads = try? await client.downloads()
                 let sessions = try? await client.sessions()
                 let system = try? await client.system()
                 let disks = usesLibraries ? try? await client.libraries() : nil
+                let shortcuts = await SunlightShortcuts.load(from: client, info: info)
                 await MainActor.run { [weak self] in
                     guard let self, self.generation == generation else { return }
                     if let disks, disks != self.disks {
@@ -746,6 +756,9 @@ final class SunlightCompanion: ObservableObject {
                     }
                     if games != self.games {
                         self.games = games
+                    }
+                    if shortcuts != self.shortcuts {
+                        self.shortcuts = shortcuts
                     }
                     if let downloads {
                         self.downloads.replaceAll(downloads)
@@ -823,6 +836,13 @@ final class SunlightCompanion: ObservableObject {
         var game = game
         // Keep the list free of details, which are large.
         game.details = nil
+        if game.isShortcut || game.provider == SunlightShortcuts.provider {
+            // A shortcut changed (its artwork, say): never added to the games.
+            if let index = shortcuts?.firstIndex(where: { $0.key == game.key }) {
+                shortcuts?[index] = game
+            }
+            return
+        }
         if let index = games.firstIndex(where: { $0.key == game.key }) {
             if games[index] != game {
                 let artworkChanged = games[index].artwork != game.artwork

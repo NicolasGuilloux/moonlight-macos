@@ -239,9 +239,17 @@ struct SunlightGame: Decodable, Hashable {
     var categories: [String]?
     var tags: [String]?
     var details: SunlightDetails?
+    /// "game", or "shortcut" for the desktop and Steam Big Picture of the `system` provider (feature
+    /// `shortcuts`). Missing means a game.
+    var kind: String?
 
     var key: SunlightGameKey {
         SunlightGameKey(provider: provider, id: id)
+    }
+
+    /// A launchable entry that isn't a game: never shown in a game list.
+    var isShortcut: Bool {
+        kind == "shortcut"
     }
 
     var installState: SunlightInstallState {
@@ -270,6 +278,11 @@ struct SunlightGame: Decodable, Hashable {
 
 struct SunlightGameList: Decodable {
     var games: [SunlightGame]
+}
+
+/// `GET /v1/shortcuts` (feature `shortcuts`).
+struct SunlightShortcutList: Decodable {
+    var shortcuts: [SunlightGame]?
 }
 
 struct SunlightFacet: Decodable, Hashable {

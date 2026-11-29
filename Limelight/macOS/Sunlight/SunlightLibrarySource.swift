@@ -101,12 +101,13 @@ struct LauncherLibrarySourceSelector {
 /// What each source puts in the library.
 enum LauncherLibraryContent {
     /// Sunlight's games replace Sunshine's apps entirely: no merge, and no desktop, Big Picture or Sunlight
-    /// app. Tools and games owned elsewhere aren't playable here. Sunshine's apps are shown as they are.
+    /// app. Tools, games owned elsewhere and Sunlight's shortcuts (the desktop and Big Picture, top bar
+    /// buttons) aren't listed. Sunshine's apps are shown as they are.
     static func select<App>(source: LauncherLibrarySource, sunshineApps: [App],
                             sunlightGames: [SunlightGame]) -> (apps: [App], games: [SunlightGame]) {
         switch source {
         case .sunlight:
-            return ([], sunlightGames.filter { $0.isInstalled || $0.owned != false })
+            return ([], sunlightGames.filter { !$0.isShortcut && ($0.isInstalled || $0.owned != false) })
         case .sunshine:
             return (sunshineApps, [])
         case .waiting:
@@ -114,7 +115,7 @@ enum LauncherLibraryContent {
         }
     }
 
-    /// The desktop and Big Picture buttons, and every other Sunshine app, belong to Sunshine's list only.
+    /// Every Sunshine app belongs to Sunshine's list only (the top bar buttons: see LauncherSystemButtons).
     static func showsSunshineApps(_ source: LauncherLibrarySource) -> Bool {
         source == .sunshine
     }

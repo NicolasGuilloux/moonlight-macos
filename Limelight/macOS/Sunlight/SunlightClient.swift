@@ -282,6 +282,12 @@ final class SunlightClient {
         return list.games
     }
 
+    /// The desktop and Steam Big Picture, which /v1/games leaves out (`shortcuts`).
+    func shortcuts() async throws -> [SunlightGame] {
+        let list: SunlightShortcutList = try await send("GET", "/v1/shortcuts")
+        return list.shortcuts ?? []
+    }
+
     func game(_ key: SunlightGameKey, details: Bool = true) async throws -> SunlightGame {
         var query: [URLQueryItem] = []
         if !details {
