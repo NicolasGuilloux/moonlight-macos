@@ -66,7 +66,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ n'est pas jumelé"
+            "value" : "%@ n'est pas appairé"
           }
         }
       }
@@ -1216,7 +1216,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se connecter avec le jumelage que ce Mac a déjà avec Sunshine, sans code PIN"
+            "value" : "Se connecter avec l'appairage que ce Mac a déjà avec Sunshine, sans code PIN"
           }
         }
       }
@@ -1236,7 +1236,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connecté via le jumelage Sunshine"
+            "value" : "Connecté via l'appairage Sunshine"
           }
         }
       }
@@ -1856,7 +1856,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oublier le jumelage sur ce Mac et sur le PC"
+            "value" : "Oublier l'appairage sur ce Mac et sur le PC"
           }
         }
       }
@@ -1896,7 +1896,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trouvé, non jumelé"
+            "value" : "Trouvé, non appairé"
           }
         }
       }
@@ -3129,7 +3129,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non jumelé"
+            "value" : "Non appairé"
           }
         }
       }
@@ -3409,7 +3409,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jumeler"
+            "value" : "Appairer"
           }
         }
       }
@@ -3419,7 +3419,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jumeler avec %@"
+            "value" : "Appairer avec %@"
           }
         }
       }
@@ -3429,7 +3429,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jumeler avec Sunlight"
+            "value" : "Appairer avec Sunlight"
           }
         }
       }
@@ -3439,7 +3439,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jumeler avec Sunlight…"
+            "value" : "Appairer avec Sunlight…"
           }
         }
       }
@@ -3449,7 +3449,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jumelé, injoignable"
+            "value" : "Appairé, injoignable"
           }
         }
       }
@@ -3459,7 +3459,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jumelage annulé"
+            "value" : "Appairage annulé"
           }
         }
       }
@@ -3469,7 +3469,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Échec du jumelage"
+            "value" : "Échec de l'appairage"
           }
         }
       }
@@ -3479,7 +3479,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le jumelage permet à ce Mac de diffuser depuis l'hôte. Vous saisirez un code PIN sur l'hôte."
+            "value" : "L'appairage permet à ce Mac de diffuser depuis l'hôte. Vous saisirez un code PIN sur l'hôte."
           }
         }
       }
@@ -3489,7 +3489,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jumelage…"
+            "value" : "Appairage…"
           }
         }
       }
@@ -3499,7 +3499,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jumeler…"
+            "value" : "Appairer…"
           }
         }
       }
@@ -4762,7 +4762,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunlight a approuvé le jumelage sans envoyer de jeton."
+            "value" : "Sunlight a approuvé l'appairage sans envoyer de jeton."
           }
         }
       }
@@ -4802,7 +4802,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunlight ne reconnaît plus ce Mac. Jumelez-le à nouveau."
+            "value" : "Sunlight ne reconnaît plus ce Mac. Appairez-le à nouveau."
           }
         }
       }
@@ -4832,7 +4832,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunlight fonctionne sur %@. Jumelez-le pour voir les jeux que vous possédez, les installer en arrière-plan et suivre leurs téléchargements."
+            "value" : "Sunlight fonctionne sur %@. Appairez-le pour voir les jeux que vous possédez, les installer en arrière-plan et suivre leurs téléchargements."
           }
         }
       }
@@ -4872,7 +4872,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunshine n'accepte plus le jumelage de ce Mac avec Sunlight. Jumelez Sunlight avec un code PIN."
+            "value" : "Sunshine n'accepte plus l'appairage de ce Mac avec Sunlight. Appairez Sunlight avec un code PIN."
           }
         }
       }
@@ -4952,7 +4952,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le certificat du PC a changé pendant le jumelage. Réessayez."
+            "value" : "Le certificat du PC a changé pendant l'appairage. Réessayez."
           }
         }
       }
@@ -4962,7 +4962,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le certificat du PC a changé. Par sécurité, Sunlight doit être jumelé à nouveau."
+            "value" : "Le certificat du PC a changé. Par sécurité, Sunlight doit être appairé à nouveau."
           }
         }
       }
@@ -5062,7 +5062,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le jumelage a été refusé sur le PC."
+            "value" : "L'appairage a été refusé sur le PC."
           }
         }
       }
@@ -5122,7 +5122,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce Mac est jumelé avec Sunlight. Les jeux à installer sur %@ apparaissent maintenant dans la bibliothèque."
+            "value" : "Ce Mac est appairé avec Sunlight. Les jeux à installer sur %@ apparaissent maintenant dans la bibliothèque."
           }
         }
       }
@@ -5132,7 +5132,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce Mac n'utilise plus Sunlight. Pour le dissocier, retirez-le des clients jumelés dans Sunshine."
+            "value" : "Ce Mac n'utilise plus Sunlight. Pour le dissocier, retirez-le des clients appairés dans Sunshine."
           }
         }
       }
@@ -5152,7 +5152,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trop d'appareils attendent d'être jumelés. Approuvez-les ou refusez-les sur le PC, puis réessayez."
+            "value" : "Trop d'appareils attendent d'être appairés. Approuvez-les ou refusez-les sur le PC, puis réessayez."
           }
         }
       }
@@ -5372,7 +5372,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utiliser le jumelage Sunshine"
+            "value" : "Utiliser l'appairage Sunshine"
           }
         }
       }
@@ -5662,7 +5662,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous devrez le jumeler à nouveau pour diffuser depuis cet hôte."
+            "value" : "Vous devrez l'appairer à nouveau pour diffuser depuis cet hôte."
           }
         }
       }
