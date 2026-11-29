@@ -530,13 +530,16 @@ final class SunlightCompanion: ObservableObject {
             switch status {
             case .open:
                 if hasOpened || self.status != .connected {
-                    // Back after a drop: what changed meanwhile isn't in the stream.
+                    // Back after a drop: what changed meanwhile isn't in the stream, and the server may have
+                    // restarted as another version.
                     self.status = .connected
                     self.refreshLibrary()
+                    self.refreshInfo(client)
+                } else {
+                    // A prompt created between GET /v1/prompts and the stream's start isn't in it: read them
+                    // again (nothing without `prompts`).
+                    self.prompts.reload()
                 }
-                // A prompt created between GET /v1/prompts and the stream's start isn't in it: read them again
-                // (nothing without `prompts`).
-                self.prompts.reload()
                 hasOpened = true
             case .waiting:
                 self.status = .unreachable(String(localized: "Reconnecting to Sunlight…"))
@@ -552,6 +555,26 @@ final class SunlightCompanion: ObservableObject {
         })
         self.stream = stream
         stream.start()
+    }
+
+    /// Reads /v1/info again after the event stream reconnects: a server that restarted as another version
+    /// gains or loses features, such as `prompts`.
+    private func refreshInfo(_ client: SunlightClient) {
+        let generation = generation
+        Task { [weak self] in
+            guard let info = try? await client.info() else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.generation == generation, self.client === client else { return }
+                if info != self.info {
+                    self.info = info
+                }
+                if info.has(SunlightPrompts.feature) != self.prompts.isEnabled {
+                    self.prompts.attach(client, info: info)
+                } else {
+                    self.prompts.reload()
+                }
+            }
+        }
     }
 
     private func scheduleRetry() {
