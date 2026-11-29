@@ -1040,7 +1040,8 @@ final class SunlightCompanion: ObservableObject {
             if pendingLaunch?.key == session.key {
                 pendingLaunch = nil
             }
-            if type == "game.started" {
+            // The desktop and Big Picture aren't games: no "game started" notice.
+            if type == "game.started", session.provider != SunlightShortcuts.provider {
                 onNotice?(.gameStarted(session.name ?? name(of: SunlightGameRef(provider: session.provider, id: session.gameId))))
             }
         case .pairingRequested:
