@@ -2,8 +2,9 @@
 //  LauncherModel.swift
 //  Moonlight for macOS
 //
-//  State of the launcher: the host's games merged with its Sunlight companion's library, the selected game,
-//  the screen shown, the panels open over it, and the artwork from Sunlight and SteamGridDB.
+//  State of the launcher: the host's games (its Sunlight companion's library when it has a usable one,
+//  Sunshine's app list otherwise), the selected game, the screen shown, the panels open over it, and the
+//  artwork from Sunlight, or from SteamGridDB for hosts without Sunlight.
 //  AppsViewController fills it through GameLauncherPanel.
 //
 
@@ -34,10 +35,10 @@ enum LauncherImages {
 
 // MARK: - Games and hosts
 
-/// A game on the current host, as the launcher shows it: a Sunshine app, a game of the host's Sunlight
-/// companion, or both when they have the same name.
+/// A game on the current host, as the launcher shows it: a game of the host's Sunlight companion, or a
+/// Sunshine app for a host without one.
 struct LauncherGame: Identifiable, Equatable {
-    /// The Sunshine app; nil for a game only Sunlight knows, which streams through Sunlight's app.
+    /// The Sunshine app; nil for a Sunlight game, which streams through the app Sunlight names.
     let app: TemporaryApp?
     /// The game in Sunlight's library, with its install state and metadata.
     let remote: SunlightGame?
@@ -282,8 +283,9 @@ struct LauncherArt {
     var fromSunlight = false
 }
 
-/// Covers and artwork loaded on demand: Sunlight's artwork first, SteamGridDB for what it lacks, and the
-/// images chosen in the Customize sheet over both. When the artwork changes, what's on screen stays until
+/// Covers and artwork loaded on demand: Sunlight's artwork for its games, SteamGridDB for the Sunshine apps of
+/// a host without Sunlight (its lookups are off while Sunlight serves the artwork), and the images chosen in
+/// the Customize sheet over both. When the artwork changes, what's on screen stays until
 /// its replacement is loaded.
 final class LauncherArtwork: ObservableObject {
     @Published private(set) var covers: [String: NSImage] = [:]
@@ -394,7 +396,7 @@ final class LauncherArtwork: ObservableObject {
         let generation = generation
         let title = source.title
         let remote = remoteURL(source.remote?.portrait, kind: .grid, title: title)
-        let usesSteamGridDB = SteamGridDBKey.isSet && !title.isSystemApp
+        let usesSteamGridDB = SteamGridDBKey.isSet && !title.isSystemApp && !SteamGridDBAvailability.isSuspended
         guard remote != nil || usesSteamGridDB else {
             covers[id] = nil
             return
@@ -422,7 +424,7 @@ final class LauncherArtwork: ObservableObject {
         let title = source.title
         let remoteHero = remoteURL(source.remote?.hero, kind: .hero, title: title)
         let remoteLogo = remoteURL(source.remote?.logo, kind: .logo, title: title)
-        let usesSteamGridDB = SteamGridDBKey.isSet && !title.isSystemApp
+        let usesSteamGridDB = SteamGridDBKey.isSet && !title.isSystemApp && !SteamGridDBAvailability.isSuspended
         guard remoteHero != nil || remoteLogo != nil || usesSteamGridDB else {
             arts[id] = LauncherArt()
             return
@@ -462,6 +464,8 @@ final class GameLauncherModel: ObservableObject {
 
     // The host's games.
     @Published private(set) var games: [LauncherGame] = []
+    /// Where the games come from: Sunlight's library replaces Sunshine's app list when the companion is usable.
+    @Published private(set) var librarySource: LauncherLibrarySource = .sunshine
     /// The Sunshine app running on the host.
     @Published var runningID: String?
     @Published var selectedID: String?
@@ -523,7 +527,11 @@ final class GameLauncherModel: ObservableObject {
     var onCancelLaunch: (() -> Void)?
 
     private var toastTask: Task<Void, Never>?
+    /// Sunshine's app list, shown without Sunlight, and where the app Sunlight names is found to stream.
     private var hostApps: [TemporaryApp] = []
+    private var sourceSelector = LauncherLibrarySourceSelector()
+    /// Looks at the source again when a connecting companion's grace period ends.
+    private var sourceDeadline: DispatchWorkItem?
     private var cancellables: Set<AnyCancellable> = []
 
     init() {
@@ -549,20 +557,65 @@ final class GameLauncherModel: ObservableObject {
         SteamGridDBKey.isSet
     }
 
+    /// Whether the app looks up artwork on SteamGridDB for this host: not when Sunlight serves it.
+    var usesSteamGridDB: Bool {
+        SteamGridDBPolicy.isEnabled(hasKey: hasKey, source: librarySource)
+    }
+
+    /// The desktop and Big Picture buttons, only with Sunshine's app list.
+    var shownDesktopApp: TemporaryApp? {
+        LauncherLibraryContent.showsSunshineApps(librarySource) ? desktopApp : nil
+    }
+
+    var shownBigPictureApp: TemporaryApp? {
+        LauncherLibraryContent.showsSunshineApps(librarySource) ? bigPictureApp : nil
+    }
+
     /// The host's name, or a generic one before a host is chosen.
     var hostLabel: String {
         hostName ?? String(localized: "the host")
     }
 
-    /// Shown instead of the library. Sunlight's games don't depend on the host's Sunshine apps: once paired,
-    /// they show even when those can't load, as when Sunshine is offline or has never listed its apps.
+    /// Shown instead of the library. Sunlight's games don't depend on the host's Sunshine apps: they show even
+    /// when those can't load, as when Sunshine is offline or has never listed its apps. While the companion
+    /// connects, a short loading state rather than Sunshine's apps first.
     var status: LauncherStatus? {
-        companion.isPaired && games.contains(where: { $0.remote != nil }) ? nil : hostStatus
+        switch librarySource {
+        case .sunlight:
+            return nil
+        case .waiting:
+            return LauncherStatus(symbol: "", title: String(localized: "Connecting to Sunlight…"), message: nil, actions: [])
+        case .sunshine:
+            return hostStatus
+        }
     }
 
     /// Whether the library shows Sunlight's games.
     var hasCompanion: Bool {
-        companion.isPaired && !companion.games.isEmpty
+        librarySource == .sunlight
+    }
+
+    /// Another host was chosen: its companion decides the source again, waiting a little for one connecting.
+    func hostDidChange() {
+        sourceSelector.hostChanged(phase: companion.libraryPhase, at: Date())
+        rebuild()
+    }
+
+    /// Follows the companion: Sunlight's games once it's connected, Sunshine's apps when it's absent, refused,
+    /// or still not connected at the end of the grace period.
+    private func updateSource() {
+        let source = hostID == nil ? .sunshine : sourceSelector.update(phase: companion.libraryPhase, at: Date())
+        sourceDeadline?.cancel()
+        sourceDeadline = nil
+        if let deadline = sourceSelector.deadline {
+            let work = DispatchWorkItem { [weak self] in self?.rebuild() }
+            sourceDeadline = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadline.timeIntervalSinceNow) + 0.05, execute: work)
+        }
+        if source != librarySource {
+            librarySource = source
+        }
+        SteamGridDBAvailability.shared.update(sunlightHost: SteamGridDBPolicy.isHandledBySunlight(source) ? hostLabel : nil)
     }
 
     // MARK: Games
@@ -572,34 +625,16 @@ final class GameLauncherModel: ObservableObject {
         rebuild()
     }
 
-    /// Merges the host's Sunshine apps with Sunlight's games: a Sunlight game with the name of a Sunshine app
-    /// completes it; the others are added, installed or not. Sunlight's own app isn't a game.
+    /// Builds the library from its source: only Sunlight's games when the companion is usable, with no
+    /// Sunshine app at all (they start through Sunlight's launch); Sunshine's app list otherwise, as before
+    /// Sunlight; nothing while waiting for the companion.
     func rebuild() {
-        let remoteGames = companion.isPaired ? companion.games : []
-        var apps = hostApps
-        if !remoteGames.isEmpty, let sunlightApp {
-            apps.removeAll { $0 === sunlightApp }
-        }
-        var byName: [String: [SunlightGame]] = [:]
-        for game in remoteGames {
-            byName[SteamGridDBService.normalize(GameTitle(game.name).displayName), default: []].append(game)
-        }
-        var used = Set<SunlightGameKey>()
-        var list: [LauncherGame] = apps.map { app in
-            let name = SteamGridDBService.normalize(GameTitle(app.name ?? "").displayName)
-            // An installed match first: the Sunshine app starts the installed copy.
-            let candidates = (byName[name] ?? []).filter { !used.contains($0.key) }
-            if let match = candidates.first(where: \.isInstalled) ?? candidates.first {
-                used.insert(match.key)
-                return LauncherGame(app: app, remote: match)
-            }
-            return LauncherGame(app: app)
-        }
+        updateSource()
+        let content = LauncherLibraryContent.select(source: librarySource, sunshineApps: hostApps, sunlightGames: companion.games)
+        var list: [LauncherGame] = content.apps.map { LauncherGame(app: $0) }
         if let hostID {
             let sharedMarks = companion.has("marks")
-            for remote in remoteGames where !used.contains(remote.key) {
-                // Tools and games owned elsewhere aren't playable here.
-                guard remote.isInstalled || remote.owned != false else { continue }
+            for remote in content.games {
                 let game = LauncherGame(remote: remote, hostID: hostID, sharedMarks: sharedMarks)
                 if game.isHidden && !showsHiddenGames {
                     continue
@@ -654,15 +689,17 @@ final class GameLauncherModel: ObservableObject {
 
     /// The game running on the host: the Sunshine app, or the game Sunlight's app started.
     var runningGameID: String? {
+        let sessionGameID = companion.activeSession.flatMap { session in games.first { $0.sunlightKey == session.key } }?.id
         guard let runningID, runningID != "0" else {
             // Sunlight may run a game started by another device without a stream from here.
-            return companion.activeSession.flatMap { session in games.first { $0.sunlightKey == session.key } }?.id
+            return sessionGameID
         }
         if let sunlightApp, runningID == sunlightApp.id {
-            if let session = companion.activeSession, let game = games.first(where: { $0.sunlightKey == session.key }) {
-                return game.id
-            }
-            return sunlightStreamGameID
+            return sessionGameID ?? sunlightStreamGameID
+        }
+        if librarySource == .sunlight {
+            // Sunshine's apps aren't in Sunlight's library: what Sunlight says runs.
+            return sessionGameID
         }
         return runningID
     }
@@ -1051,7 +1088,7 @@ final class GameLauncherModel: ObservableObject {
                 companion.refreshGame(key)
             }
         }
-        if hasKey {
+        if usesSteamGridDB {
             Task {
                 await SteamGridDBService.shared.refresh(title)
             }

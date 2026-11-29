@@ -191,7 +191,10 @@ struct GameCustomizationView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("SteamGridDB Game")
                     .font(.subheadline.weight(.semibold))
-                if !SteamGridDBKey.isSet {
+                if SteamGridDBAvailability.isSuspended {
+                    Text("Sunlight already provides the artwork and metadata (SteamGridDB is handled by Sunlight).")
+                        .foregroundColor(.secondary)
+                } else if !SteamGridDBKey.isSet {
                     Text("Add a SteamGridDB API key in Settings › Library to choose artwork.")
                         .foregroundColor(.secondary)
                 } else {
@@ -279,7 +282,7 @@ struct GameCustomizationView: View {
     }
 
     private func loadGame() {
-        guard SteamGridDBKey.isSet, match != .hostArtwork else {
+        guard SteamGridDBKey.isSet, !SteamGridDBAvailability.isSuspended, match != .hostArtwork else {
             loadingGame = false
             return
         }
@@ -372,7 +375,9 @@ struct GameCustomizationView: View {
         var body: some View {
             Group {
                 if game == nil {
-                    message(SteamGridDBKey.isSet
+                    message(SteamGridDBAvailability.isSuspended
+                            ? String(localized: "Sunlight already provides the artwork and metadata (SteamGridDB is handled by Sunlight).")
+                            : SteamGridDBKey.isSet
                             ? String(localized: "Choose a SteamGridDB game in General to pick its artwork.")
                             : String(localized: "Add a SteamGridDB API key in Settings › Library to choose artwork."))
                 } else if let error {

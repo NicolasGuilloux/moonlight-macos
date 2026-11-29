@@ -4737,6 +4737,16 @@
         }
       }
     },
+    "Sunlight already provides the artwork and metadata (SteamGridDB is handled by Sunlight)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight fournit déjà les jaquettes et les métadonnées (SteamGridDB est géré par Sunlight)."
+          }
+        }
+      }
+    },
     "Sunlight approved the pairing without sending a token." : {
       "localizations" : {
         "fr" : {

@@ -36,10 +36,10 @@ struct LauncherTopBar: View {
                     model.settingsOpen = true
                 }
 
-                if let bigPicture = model.bigPictureApp {
+                if let bigPicture = model.shownBigPictureApp {
                     SystemAppButton(model: model, app: bigPicture, title: String(localized: "Big Picture"), symbol: "gamecontroller")
                 }
-                if let desktop = model.desktopApp {
+                if let desktop = model.shownDesktopApp {
                     SystemAppButton(model: model, app: desktop, title: String(localized: "Desktop"), symbol: "display")
                 }
             }
@@ -238,7 +238,7 @@ struct GameMenuItems: View {
         Button(String(localized: "Reload Artwork")) {
             model.refreshArtwork(game)
         }
-        .disabled((!model.hasKey || game.title.isSystemApp) && game.remote?.artwork?.isEmpty != false)
+        .disabled((!model.usesSteamGridDB || game.title.isSystemApp) && game.remote?.artwork?.isEmpty != false)
         Button(String(localized: "Customize…")) {
             model.customize(game)
         }
@@ -405,7 +405,7 @@ private struct HeroDetails: View {
             GameActionButtons(model: model, downloads: model.companion.downloads, game: game)
                 .padding(.top, 18)
 
-            if !model.hasKey && !game.title.isSystemApp && !compact {
+            if !model.hasKey && game.remote == nil && !game.title.isSystemApp && !compact {
                 Text("Add a SteamGridDB API key in the launcher's Settings › Artwork to show game artwork.")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.6))

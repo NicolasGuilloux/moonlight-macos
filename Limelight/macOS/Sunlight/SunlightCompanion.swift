@@ -152,6 +152,16 @@ final class SunlightCompanion: ObservableObject {
         status == .connected
     }
 
+    /// Whether the companion can replace Sunshine's app list: connected, on its way, or absent.
+    var libraryPhase: SunlightLibraryPhase {
+        var isUnreachable = false
+        if case .unreachable = status {
+            isUnreachable = true
+        }
+        return SunlightLibraryPhase(isPaired: isPaired, isConnected: isConnected, isConnecting: status == .connecting,
+                                    isUnreachable: isUnreachable)
+    }
+
     /// Paired through Sunshine's pairing: no PIN and no token, and unpairing is done in Sunshine.
     var usesSunshinePairing: Bool {
         isPaired && record?.authMode == .sunshine

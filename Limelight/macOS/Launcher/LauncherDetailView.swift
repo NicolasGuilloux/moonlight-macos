@@ -502,7 +502,7 @@ private struct InfoPanel: View {
         if art?.fromSunlight == true {
             return "Sunlight"
         }
-        if !model.hasKey || SteamGridDBService.shared.usesHostArtwork(for: game.title) {
+        if !model.usesSteamGridDB || SteamGridDBService.shared.usesHostArtwork(for: game.title) {
             return String(localized: "Host")
         }
         if !GameCustomizationStore.customization(for: game.title).images.isEmpty {

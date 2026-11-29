@@ -284,7 +284,8 @@ final class GameLauncherPanel: NSObject {
     /// The current host, and every host for the machines panel.
     @objc func setHost(_ host: TemporaryHost?, hosts: [TemporaryHost]) {
         model.hostName = host?.name
-        if model.hostID != host?.uuid {
+        let isNewHost = model.hostID != host?.uuid
+        if isNewHost {
             model.hostID = host?.uuid
         }
         model.companion.setHost(host.map { host in
@@ -294,6 +295,10 @@ final class GameLauncherPanel: NSObject {
             return SunlightHostRef(uuid: host.uuid, name: host.name, addresses: addresses.compactMap { $0 },
                                    sunshineFingerprint: sunshineFingerprint)
         })
+        if isNewHost {
+            // The new host's companion picks the library's source, after a short wait if it's connecting.
+            model.hostDidChange()
+        }
         model.hostAddress = host.map { LauncherHost(host: $0, isCurrent: true) }?.address
         model.hostOnline = host?.state == .online
         model.showsHiddenGames = host?.showHiddenApps ?? false

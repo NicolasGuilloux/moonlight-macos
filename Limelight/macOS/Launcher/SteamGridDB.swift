@@ -4,7 +4,8 @@
 //
 //  Game artwork and metadata from SteamGridDB (https://www.steamgriddb.com/api/v2).
 //  Requests need the user's own API key. Matches, artwork lists and images are cached on disk,
-//  so a game is only looked up once.
+//  so a game is only looked up once. Only for hosts without Sunlight: Sunlight serves the artwork of
+//  its games, and the lookups are off while the current host has a usable companion.
 //
 
 import AppKit
@@ -13,6 +14,46 @@ import Security
 extension Notification.Name {
     /// Posted on the main queue when the API key or a game's artwork match changes.
     static let steamGridDBArtworkDidChange = Notification.Name("SteamGridDBArtworkDidChange")
+}
+
+// MARK: - Sunlight
+
+/// Whether the current host's Sunlight companion serves the artwork and metadata, which turns the app's own
+/// SteamGridDB lookups off. The key stays stored, and the lookups resume for a host without Sunlight.
+final class SteamGridDBAvailability: ObservableObject {
+    static let shared = SteamGridDBAvailability()
+
+    /// The host whose Sunlight serves the artwork; nil when the app uses SteamGridDB. Main thread.
+    @Published private(set) var sunlightHost: String?
+
+    private static let lock = NSLock()
+    /// Guarded by `lock`, for the service's queue.
+    private static var suspended = false
+
+    /// Checked by every lookup, from any thread.
+    static var isSuspended: Bool {
+        lock.withLock { suspended }
+    }
+
+    var isHandledBySunlight: Bool {
+        sunlightHost != nil
+    }
+
+    /// Main thread.
+    func update(sunlightHost: String?) {
+        let wasSuspended = Self.lock.withLock { () -> Bool in
+            let was = Self.suspended
+            Self.suspended = sunlightHost != nil
+            return was
+        }
+        if self.sunlightHost != sunlightHost {
+            self.sunlightHost = sunlightHost
+        }
+        if wasSuspended, sunlightHost == nil {
+            // Back to a host without Sunlight: its apps look their artwork up again.
+            NotificationCenter.default.post(name: .steamGridDBArtworkDidChange, object: nil)
+        }
+    }
 }
 
 // MARK: - API key
@@ -316,9 +357,13 @@ enum SteamGridDBError: LocalizedError {
     case noKey
     case unauthorized
     case server(String)
+    /// The current host's Sunlight serves the artwork.
+    case handledBySunlight
 
     var errorDescription: String? {
         switch self {
+        case .handledBySunlight:
+            return String(localized: "Sunlight already provides the artwork and metadata (SteamGridDB is handled by Sunlight).")
         case .noKey:
             return "No SteamGridDB API key."
         case .unauthorized:
@@ -402,7 +447,7 @@ actor SteamGridDBService {
     /// when nothing matches or when the user chose the host's artwork. Without the override,
     /// always the best search result, to show what "Automatic" picks.
     func game(for title: GameTitle, usingOverride: Bool = true) async -> SteamGridDBGame? {
-        guard SteamGridDBKey.isSet, !title.isSystemApp else {
+        guard SteamGridDBKey.isSet, !title.isSystemApp, !SteamGridDBAvailability.isSuspended else {
             return nil
         }
         loadIfNeeded()
@@ -765,6 +810,9 @@ actor SteamGridDBService {
     // MARK: Requests
 
     private func request<T: Decodable>(_ type: T.Type, path: String, query: [URLQueryItem] = []) async throws -> T {
+        guard !SteamGridDBAvailability.isSuspended else {
+            throw SteamGridDBError.handledBySunlight
+        }
         guard let key = SteamGridDBKey.current else {
             throw SteamGridDBError.noKey
         }
