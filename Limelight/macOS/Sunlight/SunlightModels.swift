@@ -622,7 +622,8 @@ struct SunlightEvent {
     }
 
     enum Kind {
-        case snapshot(downloads: [SunlightDownload], sessions: [SunlightSession])
+        /// `prompts`: the open prompts, nil from servers without the feature.
+        case snapshot(downloads: [SunlightDownload], sessions: [SunlightSession], prompts: [SunlightPrompt]?)
         /// install.requested, download.progress and install.attention (with `attention`).
         case download(SunlightDownload, attention: Bool)
         case downloadState(SunlightGameRef, from: String?, to: String?)
@@ -680,13 +681,14 @@ struct SunlightEvent {
     private struct Snapshot: Decodable {
         var downloads: [SunlightDownload]?
         var sessions: [SunlightSession]?
+        var prompts: [SunlightPrompt]?
     }
 
     var kind: Kind {
         switch type {
         case "snapshot":
             let snapshot = data(Snapshot.self)
-            return .snapshot(downloads: snapshot?.downloads ?? [], sessions: snapshot?.sessions ?? [])
+            return .snapshot(downloads: snapshot?.downloads ?? [], sessions: snapshot?.sessions ?? [], prompts: snapshot?.prompts)
         case "install.requested", "download.progress", "install.attention":
             guard let download = data(SunlightDownload.self) else { return .other(nil) }
             return .download(download, attention: type == "install.attention")

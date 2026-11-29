@@ -1021,7 +1021,10 @@ final class SunlightCompanion: ObservableObject {
 
     private func handle(_ event: SunlightEvent) {
         switch event.kind {
-        case .snapshot(let downloads, let sessions):
+        case .snapshot(let downloads, let sessions, let prompts):
+            if let prompts {
+                self.prompts.replaceAll(prompts)
+            }
             self.downloads.replaceAll(downloads)
             applySessions(SunlightSessionList(sessions: sessions, pending: pendingLaunch))
         case .download(let download, let attention):

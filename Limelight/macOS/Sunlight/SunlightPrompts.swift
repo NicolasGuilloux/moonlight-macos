@@ -135,7 +135,9 @@ final class SunlightPrompts: ObservableObject {
         }
     }
 
+    /// The open prompts of GET /v1/prompts or the event stream's snapshot. Call on the main queue.
     func replaceAll(_ list: [SunlightPrompt]) {
+        guard isEnabled else { return }
         let list = list.filter(\.isOpen).sorted { ($0.createdAt?.date ?? .distantPast) < ($1.createdAt?.date ?? .distantPast) }
         let ids = Set(list.map(\.id))
         deferred.formIntersection(ids)

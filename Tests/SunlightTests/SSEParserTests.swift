@@ -68,7 +68,7 @@ final class SSEParserTests: XCTestCase {
         {"downloads": [{"provider": "steam", "id": "570", "state": "downloading", "progress": {"percent": 12}}],
          "sessions": [{"id": "s", "provider": "steam", "game_id": "10", "state": "running", "started_at": "2026-11-28T10:00:00Z"}]}
         """)).kind
-        guard case .snapshot(let downloads, let sessions) = kind else {
+        guard case .snapshot(let downloads, let sessions, _) = kind else {
             return XCTFail("\(kind)")
         }
         XCTAssertEqual(downloads.first?.progress?.percent, 12)

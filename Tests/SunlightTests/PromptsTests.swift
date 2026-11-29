@@ -150,6 +150,29 @@ final class PromptsTests: XCTestCase {
         XCTAssertNil(expired.answer)
     }
 
+    func testSnapshotCarriesTheOpenPrompts() async throws {
+        guard case .snapshot(_, _, let prompts)? = event("snapshot", #"{"downloads":[],"sessions":[],"prompts":[\#(promptJSON())]}"#)?.kind else {
+            return XCTFail("snapshot")
+        }
+        XCTAssertEqual(prompts?.map(\.id), ["p1"])
+        guard case .snapshot(_, _, let older)? = event("snapshot", #"{"downloads":[],"sessions":[]}"#)?.kind else {
+            return XCTFail("older snapshot")
+        }
+        XCTAssertNil(older, "a server without the feature")
+
+        // Applied like GET /v1/prompts, and ignored without the feature.
+        let harness = try await attached()
+        let list = try XCTUnwrap(prompts)
+        let without = try await attached(features: [])
+        await onMain {
+            harness.prompts.replaceAll(list)
+            without.prompts.replaceAll(list)
+        }
+        let (shown, ignored) = await onMain { (harness.prompts.presentedID, without.prompts.open) }
+        XCTAssertEqual(shown, "p1")
+        XCTAssertTrue(ignored.isEmpty)
+    }
+
     func testDownloadNamesItsPrompt() throws {
         let download = try SunlightJSON.decoder().decode(SunlightDownload.self, from: Data(#"{"provider":"steam","id":"1145360","name":"Hades","state":"install_requested","prompt_id":"p1"}"#.utf8))
         XCTAssertEqual(download.installState, .installRequested)
