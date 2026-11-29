@@ -195,7 +195,7 @@ struct GameCustomizationView: View {
                     Text("Sunlight already provides the artwork and metadata (SteamGridDB is handled by Sunlight).")
                         .foregroundColor(.secondary)
                 } else if !SteamGridDBKey.isSet {
-                    Text("Add a SteamGridDB API key in Settings › Library to choose artwork.")
+                    Text("Add a SteamGridDB API key in Settings › Sunshine to choose artwork.")
                         .foregroundColor(.secondary)
                 } else {
                     HStack {
@@ -379,7 +379,7 @@ struct GameCustomizationView: View {
                             ? String(localized: "Sunlight already provides the artwork and metadata (SteamGridDB is handled by Sunlight).")
                             : SteamGridDBKey.isSet
                             ? String(localized: "Choose a SteamGridDB game in General to pick its artwork.")
-                            : String(localized: "Add a SteamGridDB API key in Settings › Library to choose artwork."))
+                            : String(localized: "Add a SteamGridDB API key in Settings › Sunshine to choose artwork."))
                 } else if let error {
                     message(error)
                 } else if loading && images.isEmpty {

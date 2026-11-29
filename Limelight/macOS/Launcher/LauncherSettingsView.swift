@@ -11,7 +11,7 @@ import ServiceManagement
 import SwiftUI
 
 private enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, machines, streaming, controllers, shortcuts, artwork, library, downloads, launch
+    case general, machines, streaming, controllers, shortcuts, sunshine, library, downloads, launch
 
     var id: String { rawValue }
 
@@ -22,7 +22,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         case .streaming: return String(localized: "Streaming")
         case .controllers: return String(localized: "Controllers")
         case .shortcuts: return String(localized: "Shortcuts")
-        case .artwork: return String(localized: "Artwork")
+        case .sunshine: return "Sunshine"
         case .library: return String(localized: "Library")
         case .downloads: return String(localized: "Downloads")
         case .launch: return String(localized: "Launching")
@@ -36,7 +36,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         case .streaming: return String(localized: "Video and sound of each screen, for each network")
         case .controllers: return String(localized: "Controllers, drivers and stream window, for each machine")
         case .shortcuts: return String(localized: "Keys handled while streaming")
-        case .artwork: return String(localized: "Covers, heroes and logos from SteamGridDB")
+        case .sunshine: return String(localized: "Artwork from SteamGridDB, for machines without Sunlight")
         case .library: return String(localized: "Refreshing and showing the games")
         case .downloads: return String(localized: "Where and how games are installed")
         case .launch: return String(localized: "What happens when you click Play")
@@ -50,7 +50,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         case .streaming: return "display"
         case .controllers: return "gamecontroller.fill"
         case .shortcuts: return "command"
-        case .artwork: return "photo"
+        case .sunshine: return "sun.max.fill"
         case .library: return "square.grid.2x2"
         case .downloads: return "arrow.down.to.line"
         case .launch: return "play.fill"
@@ -64,7 +64,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
         case .streaming: return Color(hex: 0x0EA5E9)
         case .controllers: return Color(hex: 0x22C55E)
         case .shortcuts: return Color(hex: 0x64748B)
-        case .artwork: return Color(hex: 0xEC4899)
+        case .sunshine: return Color(hex: 0xEC4899)
         case .library: return Color(hex: 0x8B5CF6)
         case .downloads: return Color(hex: 0x14B8A6)
         case .launch: return Color(hex: 0xF59E0B)
@@ -196,7 +196,7 @@ struct LauncherSettingsPanel: View {
         case .streaming: StreamingSettings()
         case .controllers: MachineStreamSettings(model: model)
         case .shortcuts: ShortcutSettings()
-        case .artwork: ArtworkSettings()
+        case .sunshine: SunshineSettings(availability: SteamGridDBAvailability.shared)
         case .library: LibrarySettings(model: model)
         case .downloads: DownloadSettings(model: model, companion: model.companion)
         case .launch: LaunchSettings(model: model, companion: model.companion)
@@ -594,6 +594,46 @@ private struct SunlightSettings: View {
     }
 }
 
+/// What the app needs when a machine only has Sunshine: SteamGridDB's artwork. Greyed out while the current
+/// machine's Sunlight serves the artwork and metadata; the key stays stored for machines without Sunlight.
+private struct SunshineSettings: View {
+    @ObservedObject var availability: SteamGridDBAvailability
+
+    var body: some View {
+        if let host = availability.sunlightHost {
+            SunlightProvidesArtworkNotice(host: host)
+        }
+        ArtworkSettings()
+            .disabled(availability.isHandledBySunlight)
+            .opacity(availability.isHandledBySunlight ? 0.45 : 1)
+    }
+}
+
+struct SunlightProvidesArtworkNotice: View {
+    let host: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "sun.max.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(Color(hex: 0xFACC15))
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Sunlight already provides the artwork and metadata (SteamGridDB is handled by Sunlight).")
+                    .font(.system(size: 13.5, weight: .semibold))
+                Text("\(host) has Sunlight. These settings apply to machines without it.")
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.62))
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+        .padding(.bottom, 18)
+    }
+}
+
 private struct ArtworkSettings: View {
     private enum KeyStatus: Equatable {
         case notSet, saved, checking, valid, refused
@@ -666,7 +706,7 @@ private struct ArtworkSettings: View {
         }
 
         SettingsGroup(title: String(localized: "Cache")) {
-            SettingsRow(title: String(localized: "Artwork cache"),
+            SettingsRow(title: String(localized: "SteamGridDB cache"),
                         hint: String(localized: "\(ByteCountFormatter.string(fromByteCount: cacheSize, countStyle: .file)) used")) {
                 SmallButton(title: String(localized: "Clear")) {
                     reloadArtwork()
@@ -728,13 +768,12 @@ private struct ArtworkSettings: View {
     private func reloadArtwork() {
         Task {
             await SteamGridDBService.shared.clearCache()
-            await SunlightImageCache.shared.clear()
             await MainActor.run { refreshCacheSize() }
         }
     }
 
     private func refreshCacheSize() {
-        cacheSize = SteamGridDBService.shared.cacheSize() + SunlightImageCache.shared.size()
+        cacheSize = SteamGridDBService.shared.cacheSize()
     }
 }
 
@@ -743,6 +782,7 @@ private struct LibrarySettings: View {
     @AppStorage(LauncherPreferences.refreshMinutesKey) private var refreshMinutes = 5
     @AppStorage(LauncherPreferences.sortKey) private var sort = LauncherPreferences.Sort.recent.rawValue
     @AppStorage(LauncherPreferences.showsAvailableKey) private var showsAvailable = true
+    @SwiftUI.State private var sunlightCacheSize: Int64 = 0
 
     var body: some View {
         SettingsGroup(title: String(localized: "Refreshing")) {
@@ -784,6 +824,25 @@ private struct LibrarySettings: View {
                 }))
             }
             .comingSoon(model.hostName == nil)
+        }
+
+        SettingsGroup(title: String(localized: "Cache")) {
+            SettingsRow(title: String(localized: "Sunlight artwork cache"),
+                        hint: String(localized: "\(ByteCountFormatter.string(fromByteCount: sunlightCacheSize, countStyle: .file)) used")) {
+                SmallButton(title: String(localized: "Clear")) {
+                    Task {
+                        await SunlightImageCache.shared.clear()
+                        await MainActor.run {
+                            sunlightCacheSize = SunlightImageCache.shared.size()
+                            model.artwork.reload()
+                        }
+                    }
+                }
+                .disabled(sunlightCacheSize == 0)
+            }
+        }
+        .onAppear {
+            sunlightCacheSize = SunlightImageCache.shared.size()
         }
     }
 }

@@ -11,7 +11,7 @@ import SwiftUI
 /// Raw values are saved; they match the panes' values in earlier versions where the pane still exists.
 enum SettingsPaneType: Int, CaseIterable {
     case screens = 0
-    case library = 5
+    case sunshine = 5
     case shortcuts = 6
     case input = 2
     case app = 3
@@ -21,8 +21,8 @@ enum SettingsPaneType: Int, CaseIterable {
         switch self {
         case .screens:
             return String(localized: "Screens")
-        case .library:
-            return String(localized: "Library")
+        case .sunshine:
+            return "Sunshine"
         case .shortcuts:
             return String(localized: "Shortcuts")
         case .input:
@@ -38,8 +38,8 @@ enum SettingsPaneType: Int, CaseIterable {
         switch self {
         case .screens:
             return "display"
-        case .library:
-            return "square.grid.2x2.fill"
+        case .sunshine:
+            return "sun.max.fill"
         case .shortcuts:
             return "command"
         case .input:
@@ -55,7 +55,7 @@ enum SettingsPaneType: Int, CaseIterable {
         switch self {
         case .screens:
             return .blue
-        case .library:
+        case .sunshine:
             return .orange
         case .shortcuts:
             return .gray
@@ -68,9 +68,9 @@ enum SettingsPaneType: Int, CaseIterable {
         }
     }
 
-    /// Host panes edit the host chosen in the toolbar; the Screens, Library and Shortcuts panes apply to every host.
+    /// Host panes edit the host chosen in the toolbar; the Screens, Sunshine and Shortcuts panes apply to every host.
     var isHostPane: Bool {
-        self != .screens && self != .library && self != .shortcuts
+        self != .screens && self != .sunshine && self != .shortcuts
     }
 }
 
@@ -150,8 +150,8 @@ struct Detail: View {
             switch pane {
             case .screens:
                 ScreensView()
-            case .library:
-                LibrarySettingsView()
+            case .sunshine:
+                SunshineSettingsView()
             case .shortcuts:
                 ShortcutsSettingsView()
             case .input:

@@ -1,13 +1,14 @@
 //
-//  LibrarySettingsView.swift
+//  SunshineSettingsView.swift
 //  Moonlight for macOS
 //
-//  Library pane: the SteamGridDB API key used for game artwork, and the artwork cache.
+//  Sunshine pane: what the app needs when a machine only has Sunshine, the SteamGridDB API key used for game
+//  artwork and its cache. Greyed out while the current machine's Sunlight serves the artwork.
 //
 
 import SwiftUI
 
-struct LibrarySettingsView: View {
+struct SunshineSettingsView: View {
     private enum KeyStatus: Equatable {
         case notSet
         case saved
@@ -19,12 +20,32 @@ struct LibrarySettingsView: View {
     @SwiftUI.State private var key = SteamGridDBKey.current ?? ""
     @SwiftUI.State private var status: KeyStatus = SteamGridDBKey.isSet ? .saved : .notSet
     @SwiftUI.State private var cacheSize: Int64 = 0
+    @ObservedObject private var availability = SteamGridDBAvailability.shared
 
     private static let apiKeyPage = URL(string: "https://www.steamgriddb.com/profile/preferences/api")!
 
     var body: some View {
         ScrollView {
             VStack(spacing: FormLayout.sectionSpacing) {
+                if let host = availability.sunlightHost {
+                    FormSection(title: "Sunlight") {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Sunlight already provides the artwork and metadata (SteamGridDB is handled by Sunlight).")
+                                Text("\(host) has Sunlight. These settings apply to machines without it.")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "sun.max.fill")
+                                .foregroundColor(.yellow)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+
+                Group {
                 FormSection(title: "SteamGridDB") {
                     FormCell(title: "API Key", contentWidth: 0, content: {
                         SecureField("Paste your key", text: $key, onCommit: save)
@@ -72,6 +93,9 @@ struct LibrarySettingsView: View {
                         .disabled(cacheSize == 0)
                     }
                 }
+                }
+                .disabled(availability.isHandledBySunlight)
+                .opacity(availability.isHandledBySunlight ? 0.5 : 1)
             }
             .padding()
         }

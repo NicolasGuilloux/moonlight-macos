@@ -81,6 +81,16 @@
         }
       }
     },
+    "%@ has Sunlight. These settings apply to machines without it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ a Sunlight. Ces réglages s'appliquent aux machines qui ne l'ont pas."
+          }
+        }
+      }
+    },
     "%@ is hidden. Show hidden games in the launcher's Settings › Library." : {
       "localizations" : {
         "fr" : {
@@ -501,16 +511,6 @@
         }
       }
     },
-    "Add a SteamGridDB API key in Settings › Library to choose artwork." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajoutez une clé API SteamGridDB dans Réglages › Bibliothèque pour choisir les illustrations."
-          }
-        }
-      }
-    },
     "Add a SteamGridDB API key in Settings › Library to show game artwork." : {
       "localizations" : {
         "fr" : {
@@ -521,12 +521,22 @@
         }
       }
     },
-    "Add a SteamGridDB API key in the launcher's Settings › Artwork to show game artwork." : {
+    "Add a SteamGridDB API key in Settings › Sunshine to choose artwork." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajoutez une clé API SteamGridDB dans Réglages › Artworks pour afficher les artworks des jeux."
+            "value" : "Ajoutez une clé API SteamGridDB dans Réglages › Sunshine pour choisir les illustrations."
+          }
+        }
+      }
+    },
+    "Add a SteamGridDB API key in the launcher's Settings › Sunshine to show game artwork." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez une clé API SteamGridDB dans Réglages › Sunshine pour afficher les jaquettes des jeux."
           }
         }
       }
@@ -701,12 +711,12 @@
         }
       }
     },
-    "Artwork cache" : {
+    "Artwork from SteamGridDB, for machines without Sunlight" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cache des artworks"
+            "value" : "Jaquettes de SteamGridDB, pour les machines sans Sunlight"
           }
         }
       }
@@ -1447,16 +1457,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Style des jaquettes"
-          }
-        }
-      }
-    },
-    "Covers, heroes and logos from SteamGridDB" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jaquettes, héros et logos fournis par SteamGridDB"
           }
         }
       }
@@ -4637,6 +4637,16 @@
         }
       }
     },
+    "SteamGridDB cache" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache SteamGridDB"
+          }
+        }
+      }
+    },
     "SteamGridDB refused this key" : {
       "localizations" : {
         "fr" : {
@@ -4753,6 +4763,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sunlight a approuvé le jumelage sans envoyer de jeton."
+          }
+        }
+      }
+    },
+    "Sunlight artwork cache" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache des jaquettes de Sunlight"
           }
         }
       }

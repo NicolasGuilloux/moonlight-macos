@@ -406,7 +406,7 @@ private struct HeroDetails: View {
                 .padding(.top, 18)
 
             if !model.hasKey && game.remote == nil && !game.title.isSystemApp && !compact {
-                Text("Add a SteamGridDB API key in the launcher's Settings › Artwork to show game artwork.")
+                Text("Add a SteamGridDB API key in the launcher's Settings › Sunshine to show game artwork.")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.6))
                     .padding(.top, 12)

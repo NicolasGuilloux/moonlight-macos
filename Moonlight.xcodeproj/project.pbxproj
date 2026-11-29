@@ -131,7 +131,7 @@
 				macOS/Launcher/GameActivity.swift,
 				macOS/Launcher/GameCustomization.swift,
 				macOS/Launcher/GameLauncher.swift,
-				macOS/Launcher/LibrarySettingsView.swift,
+				macOS/Launcher/SunshineSettingsView.swift,
 				macOS/Launcher/LauncherDetailView.swift,
 				macOS/Launcher/LauncherLibraryView.swift,
 				macOS/Launcher/LauncherModel.swift,

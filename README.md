@@ -20,6 +20,16 @@ Moonlight macOS is a native macOS client for NVIDIA's GameStream. It allows you 
 - Dark Mode
 - Support for older macOS versions, back to 10.14 (Mojave)
 
+## Sunlight and Sunshine
+
+Each host's library comes from one source, never a merge of both:
+
+- **Sunlight**: when the host's Sunlight companion is connected and authenticated (through Sunshine's pairing or a PIN pairing's token) and its library is loaded, the library, Home and every game list show only the games Sunlight returns. Nothing from Sunshine's app list is shown for that host: no Desktop, no Steam Big Picture, no "Sunlight" launcher app. Play asks Sunlight to queue the game, then streams the Sunshine app Sunlight names; Sunshine's app list is still fetched for that.
+- **Sunshine**: when the companion is absent, not paired, unreachable, or no longer accepts this Mac (401), the launcher shows Sunshine's app list as before Sunlight existed.
+- While a known companion connects, the launcher shows a short loading state rather than Sunshine's apps. If it isn't connected within a few seconds, Sunshine's list is shown, and replaced by Sunlight's games once it connects. A companion that drops keeps its games on screen for the same few seconds before Sunshine's list comes back.
+
+Artwork follows the source. Sunlight serves the covers and metadata of its games, so the app's own SteamGridDB lookups are off for that host. Settings › **Sunshine** (in the launcher and in the Preferences window) holds the SteamGridDB API key, artwork filters and cache, for hosts that only have Sunshine; it's greyed out while the current host has Sunlight. The key stays stored.
+
 ## Screenshots
 
 <img src="readme-assets/images/host-list.png" width="600">
