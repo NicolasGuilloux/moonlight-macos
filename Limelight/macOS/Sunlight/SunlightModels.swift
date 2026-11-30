@@ -381,63 +381,94 @@ struct SunlightSession: Decodable, Hashable {
     }
 }
 
-/// How Sunlight saw (or didn't see) a game on screen: the probe that matched and the ones it tried. Read loosely,
-/// as servers may send a probe as a string or as an object with a kind and a label.
+/// How Sunlight saw (or didn't see) a game on screen (`detection` of sessions and `game.ready`, feature
+/// `game_ready_probes`): `{"match", "elapsed_ms", "error", "probes": [{"type", "matched", "checks", "state",
+/// "score", "best_score", "threshold", "error"}]}`. Read leniently: a field that doesn't read is left out, and
+/// an unreadable detection is read as empty rather than losing its session or event.
 struct SunlightReadyDetection: Decodable, Hashable {
-    /// The probe that matched: fullscreen, window, image, log, command...; nil when none did.
-    var matched: String?
-    /// A label of the matched probe from the server, such as the image's name.
-    var label: String?
-    /// The probes tried.
-    var tried: [String]
+    /// What one probe saw.
+    struct Probe: Decodable, Hashable {
+        /// fullscreen, window, image, log, command...
+        var type: String?
+        var matched = false
+        /// How many times it looked.
+        var checks: Int?
+        /// The last state of the game's windows (fullscreen and window probes): none, shown or fullscreen.
+        var state: String?
+        /// The last and best image similarity (image probes), against `threshold`.
+        var score: Double?
+        var bestScore: Double?
+        var threshold: Double?
+        /// The last problem: no display, file missing, command not found...
+        var error: String?
 
-    init(matched: String? = nil, label: String? = nil, tried: [String] = []) {
-        self.matched = matched
-        self.label = label
-        self.tried = tried
-    }
+        init(type: String?, matched: Bool = false, checks: Int? = nil, state: String? = nil, score: Double? = nil,
+             bestScore: Double? = nil, threshold: Double? = nil, error: String? = nil) {
+            self.type = type
+            self.matched = matched
+            self.checks = checks
+            self.state = state
+            self.score = score
+            self.bestScore = bestScore
+            self.threshold = threshold
+            self.error = error
+        }
 
-    private struct Key: CodingKey {
-        var stringValue: String
-        var intValue: Int? { nil }
-        init(stringValue: String) { self.stringValue = stringValue }
-        init?(intValue: Int) { nil }
-    }
-
-    /// A probe written as "image" or as {"kind"|"type"|"probe"|"name": "image", "label"|"description": ...}.
-    private struct Probe: Decodable {
-        var kind: String?
-        var label: String?
+        private enum CodingKeys: String, CodingKey {
+            case type, matched, checks, state, score, bestScore, threshold, error
+        }
 
         init(from decoder: Decoder) throws {
-            if let text = try? decoder.singleValueContainer().decode(String.self) {
-                kind = text
-                return
-            }
-            let container = try decoder.container(keyedBy: Key.self)
-            func string(_ keys: [String]) -> String? {
-                keys.lazy.compactMap { try? container.decodeIfPresent(String.self, forKey: Key(stringValue: $0)) }.first
-            }
-            kind = string(["kind", "type", "probe", "name", "id"])
-            label = string(["label", "description", "title"])
+            guard let container = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+            type = try? container.decodeIfPresent(String.self, forKey: .type)
+            matched = (try? container.decodeIfPresent(Bool.self, forKey: .matched)) ?? false
+            checks = try? container.decodeIfPresent(Int.self, forKey: .checks)
+            state = try? container.decodeIfPresent(String.self, forKey: .state)
+            score = try? container.decodeIfPresent(Double.self, forKey: .score)
+            bestScore = try? container.decodeIfPresent(Double.self, forKey: .bestScore)
+            threshold = try? container.decodeIfPresent(Double.self, forKey: .threshold)
+            error = (try? container.decodeIfPresent(String.self, forKey: .error)).flatMap { $0.isEmpty ? nil : $0 }
         }
     }
 
-    /// Never fails, so an unreadable detection doesn't lose its session or event: it's read as empty.
-    init(from decoder: Decoder) throws {
-        guard let container = try? decoder.container(keyedBy: Key.self) else {
-            matched = nil
-            label = nil
-            tried = []
-            return
+    /// any, all or immediate.
+    var match: String?
+    var elapsedMs: Int?
+    /// A problem common to the probes (no display to inspect).
+    var error: String?
+    /// The configured probes, in order.
+    var probes: [Probe] = []
+
+    init(match: String? = nil, elapsedMs: Int? = nil, error: String? = nil, probes: [Probe] = []) {
+        self.match = match
+        self.elapsedMs = elapsedMs
+        self.error = error
+        self.probes = probes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case match, elapsedMs, error, probes
+    }
+
+    /// One element of `probes` that doesn't read is skipped, not the whole list.
+    private struct LossyProbe: Decodable {
+        var probe: Probe?
+        init(from decoder: Decoder) throws {
+            probe = try? Probe(from: decoder)
         }
-        let matchedProbe = ["matched", "probe", "match"].lazy
-            .compactMap { try? container.decodeIfPresent(Probe.self, forKey: Key(stringValue: $0)) }.first
-        let kind = ["kind", "type"].lazy.compactMap { try? container.decodeIfPresent(String.self, forKey: Key(stringValue: $0)) }.first
-        matched = matchedProbe?.kind ?? kind
-        label = matchedProbe?.label ?? ["label", "description"].lazy
-            .compactMap { try? container.decodeIfPresent(String.self, forKey: Key(stringValue: $0)) }.first
-        tried = ((try? container.decodeIfPresent([Probe].self, forKey: Key(stringValue: "tried"))) ?? nil)?.compactMap(\.kind) ?? []
+    }
+
+    init(from decoder: Decoder) throws {
+        guard let container = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+        match = try? container.decodeIfPresent(String.self, forKey: .match)
+        elapsedMs = try? container.decodeIfPresent(Int.self, forKey: .elapsedMs)
+        error = (try? container.decodeIfPresent(String.self, forKey: .error)).flatMap { $0.isEmpty ? nil : $0 }
+        probes = ((try? container.decodeIfPresent([LossyProbe].self, forKey: .probes)) ?? nil)?.compactMap(\.probe) ?? []
+    }
+
+    /// The probe that saw the game: the matched one of the ready reason's type, else any matched one.
+    func matchedProbe(reason: String?) -> Probe? {
+        probes.first { $0.matched && $0.type != nil && $0.type == reason } ?? probes.first { $0.matched }
     }
 }
 

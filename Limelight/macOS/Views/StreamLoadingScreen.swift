@@ -339,18 +339,9 @@ struct StreamLoadingView: View {
         }
     }
 
-    /// What saw the game: the detection's probe, else the ready reason.
+    /// What saw the game: the matched probe, else the ready reason.
     private var detectedText: String? {
-        guard let kind = model.detection?.matched ?? model.readyReason else { return nil }
-        switch kind {
-        case "fullscreen": return String(localized: "Full screen window detected")
-        case "window": return String(localized: "Game window detected")
-        case "image": return String(localized: "Game screen detected")
-        case "log": return String(localized: "Game signal detected in its log")
-        case "command": return String(localized: "Game signal detected")
-        case "immediate", "ready": return nil
-        default: return model.detection?.label ?? String(localized: "Game detected")
-        }
+        StreamDetectionText.detected(model.detection, reason: model.readyReason)
     }
 
     @ViewBuilder
@@ -359,10 +350,13 @@ struct StreamLoadingView: View {
             Text(verbatim: offerText(offer))
                 .font(.system(size: 13.5, weight: .medium))
                 .foregroundColor(.white.opacity(0.92))
-            if offer == .notDetected, let tried = triedText {
-                Text(verbatim: tried)
-                    .font(.system(size: 12.5))
-                    .foregroundColor(.white.opacity(0.6))
+            if offer == .notDetected {
+                ForEach(StreamDetectionText.explanation(model.detection), id: \.self) { line in
+                    Text(verbatim: line)
+                        .font(.system(size: 12.5))
+                        .foregroundColor(.white.opacity(0.6))
+                        .lineLimit(2)
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -372,7 +366,12 @@ struct StreamLoadingView: View {
     private func offerText(_ offer: StreamRevealOffer) -> String {
         switch offer {
         case .notDetected:
-            return String(localized: "The game wasn't detected in full screen.")
+            // Only the default probe: full screen. Custom probes (image, log...) look for more than that.
+            let types = Set((model.detection?.probes ?? []).compactMap(\.type))
+            if types.isEmpty || types == ["fullscreen"] {
+                return String(localized: "The game wasn't detected in full screen.")
+            }
+            return String(localized: "The game wasn't detected on screen.")
         case .noAnswer:
             return String(localized: "Sunlight hasn't said the game is ready yet.")
         case .oldServer:
@@ -380,22 +379,6 @@ struct StreamLoadingView: View {
         case .gameStopped:
             return String(localized: "The game stopped on the PC.")
         }
-    }
-
-    /// The probes Sunlight tried, when it says.
-    private var triedText: String? {
-        let names = (model.detection?.tried ?? []).map { kind -> String in
-            switch kind {
-            case "fullscreen": return String(localized: "full screen")
-            case "window": return String(localized: "window")
-            case "image": return String(localized: "image")
-            case "log": return String(localized: "log")
-            case "command": return String(localized: "command")
-            default: return kind
-            }
-        }
-        guard !names.isEmpty, let list = ListFormatter.localizedString(byJoining: names).nonEmpty else { return nil }
-        return String(localized: "Tried: \(list)")
     }
 
     /// The active step, in a word (the same as the iOS app).

@@ -232,9 +232,71 @@ struct StreamReadiness: Equatable {
         case .firstFrame:
             return "first frame"
         case .gameReady:
-            return "game.ready (\(readyReason ?? "ready"))" + (detection?.matched.map { ", \($0)" } ?? "")
+            return "game.ready (\(readyReason ?? "ready"))" + (detection?.matchedProbe(reason: readyReason)?.type.map { ", \($0)" } ?? "")
         case .noDetection:
             return "?"
         }
+    }
+}
+
+/// What the loading screen says of Sunlight's detection.
+enum StreamDetectionText {
+    /// The step once the game is seen: the matched probe's kind, else the ready reason's. Nil for `immediate`.
+    static func detected(_ detection: SunlightReadyDetection?, reason: String?) -> String? {
+        guard let kind = detection?.matchedProbe(reason: reason)?.type ?? reason else { return nil }
+        switch kind {
+        case "fullscreen": return String(localized: "Full screen window detected")
+        case "window": return String(localized: "Game window detected")
+        case "image": return String(localized: "Game screen detected")
+        case "log": return String(localized: "Game signal detected in its log")
+        case "command": return String(localized: "Game signal detected")
+        case "immediate", "ready": return nil
+        default: return String(localized: "Game detected")
+        }
+    }
+
+    /// Why a `timeout`: one line per probe tried (its error, best image score, or windows' state), and the
+    /// detection's own error.
+    static func explanation(_ detection: SunlightReadyDetection?) -> [String] {
+        guard let detection else { return [] }
+        var lines = detection.probes.compactMap { probe -> String? in
+            guard let type = probe.type else { return nil }
+            let name = probeName(type)
+            if let error = probe.error {
+                return String(localized: "\(name): \(error)")
+            }
+            if let best = probe.bestScore ?? probe.score {
+                let threshold = probe.threshold.map(number) ?? "?"
+                return String(localized: "\(name): best score \(number(best)) / \(threshold)")
+            }
+            switch probe.state {
+            case "none": return String(localized: "\(name): no window")
+            case "shown" where type == "fullscreen": return String(localized: "\(name): window not in full screen")
+            default: return String(localized: "\(name): not seen")
+            }
+        }
+        if let error = detection.error {
+            lines.append(error)
+        }
+        return lines
+    }
+
+    static func probeName(_ type: String) -> String {
+        switch type {
+        case "fullscreen": return String(localized: "Full screen window")
+        case "window": return String(localized: "Game window")
+        case "image": return String(localized: "Image")
+        case "log": return String(localized: "Log")
+        case "command": return String(localized: "Command")
+        default: return type
+        }
+    }
+
+    private static func number(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 3
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 }

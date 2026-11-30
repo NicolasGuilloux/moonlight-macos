@@ -109,9 +109,10 @@ final class StreamReadinessTests: XCTestCase {
         for reason in ["image", "log", "command", "window", "immediate", "a-future-probe"] {
             var state = StreamReadiness(mode: .gameReady)
             state.firstFrame(at: at(3))
-            state.gameReady(at: at(9), reason: reason, detection: SunlightReadyDetection(matched: reason, tried: ["fullscreen", reason]))
+            let detection = SunlightReadyDetection(match: "any", probes: [.init(type: "fullscreen"), .init(type: reason, matched: true)])
+            state.gameReady(at: at(9), reason: reason, detection: detection)
             XCTAssertTrue(state.shouldReveal(at: at(9)), reason)
-            XCTAssertEqual(state.detection?.matched, reason)
+            XCTAssertEqual(state.detection?.matchedProbe(reason: reason)?.type, reason)
         }
     }
 
@@ -138,10 +139,11 @@ final class StreamReadinessTests: XCTestCase {
         var state = StreamReadiness(mode: .gameReady)
         state.firstFrame(at: at(3))
         XCTAssertNil(state.offer(at: at(10)))
-        state.gameReady(at: at(48), reason: "timeout", detection: SunlightReadyDetection(tried: ["fullscreen", "image"]))
+        state.gameReady(at: at(48), reason: "timeout", detection: SunlightReadyDetection(probes: [.init(type: "fullscreen", state: "none"), .init(type: "image", bestScore: 0.62, threshold: 0.9)]))
         assertNoTimedReveal(state)
         XCTAssertEqual(state.offer(at: at(48)), .notDetected)
-        XCTAssertEqual(state.detection?.tried, ["fullscreen", "image"])
+        XCTAssertEqual(state.detection?.probes.compactMap(\.type), ["fullscreen", "image"])
+        XCTAssertNil(state.detection?.matchedProbe(reason: "timeout"))
         state.showStream(at: at(52))
         XCTAssertTrue(state.shouldReveal(at: at(52)))
         XCTAssertEqual(state.revealDescription, "Show Stream")
@@ -255,25 +257,92 @@ final class StreamReadinessTests: XCTestCase {
         XCTAssertEqual(session.readyAt?.date, Date(timeIntervalSince1970: 1_795_860_012))
     }
 
-    func testGameReadyEventWithDetection() throws {
-        let ready = try XCTUnwrap(event("game.ready", #"{"id": "s1", "provider": "steam", "game_id": "570", "state": "running", "ready": true, "ready_reason": "image", "reason": "image", "detection": {"matched": {"kind": "image", "label": "Title screen"}, "tried": ["fullscreen", {"kind": "image"}]}}"#))
-        guard case .gameReady(let session, let reason) = ready.kind else { return XCTFail() }
-        XCTAssertEqual(reason, "image")
-        XCTAssertEqual(session.detection?.matched, "image")
-        XCTAssertEqual(session.detection?.label, "Title screen")
-        XCTAssertEqual(session.detection?.tried, ["fullscreen", "image"])
+    // Payloads as Sunlight 2d976a2 sends them on Mewenn (README, "Game ready" > "Detection details").
 
-        // A probe as a plain string, and a timeout with only the probes tried.
-        let timeout = try XCTUnwrap(event("game.ready", #"{"id": "s1", "provider": "steam", "game_id": "570", "state": "running", "reason": "timeout", "detection": {"probe": "log", "tried": ["fullscreen", "log"]}}"#))
-        guard case .gameReady(let late, "timeout") = timeout.kind else { return XCTFail() }
-        XCTAssertEqual(late.detection?.matched, "log")
-        XCTAssertEqual(late.detection?.tried, ["fullscreen", "log"])
+    func testRealReadyFullscreen() throws {
+        // Silksong, default probe: ready after 36 s.
+        let ready = try XCTUnwrap(event("game.ready", #"{"id": "s7", "provider": "steam", "game_id": "1030300", "name": "Hollow Knight: Silksong", "state": "running", "started_at": "2026-11-30T09:00:00Z", "ready": true, "ready_at": "2026-11-30T09:00:36Z", "ready_reason": "fullscreen", "detection": {"match": "any", "elapsed_ms": 36001, "probes": [{"type": "fullscreen", "matched": true, "checks": 86, "state": "fullscreen"}]}, "reason": "fullscreen"}"#))
+        guard case .gameReady(let session, let reason) = ready.kind else { return XCTFail() }
+        XCTAssertEqual(reason, "fullscreen")
+        let detection = try XCTUnwrap(session.detection)
+        XCTAssertEqual(detection.match, "any")
+        XCTAssertEqual(detection.elapsedMs, 36001)
+        XCTAssertNil(detection.error)
+        XCTAssertEqual(detection.probes, [.init(type: "fullscreen", matched: true, checks: 86, state: "fullscreen")])
+        XCTAssertEqual(detection.matchedProbe(reason: reason)?.type, "fullscreen")
+        XCTAssertEqual(StreamDetectionText.detected(detection, reason: reason), "Full screen window detected")
+
+        var state = StreamReadiness(mode: .gameReady)
+        state.firstFrame(at: at(4))
+        state.session(session, at: at(36))
+        XCTAssertTrue(state.shouldReveal(at: at(36)))
+    }
+
+    func testRealReadyImage() throws {
+        // Silksong with an image probe next to the default one: reason image, score 0.987 / 0.9 after 39 s.
+        let ready = try XCTUnwrap(event("game.ready", #"{"id": "s8", "provider": "steam", "game_id": "1030300", "state": "running", "ready": true, "ready_reason": "image", "detection": {"match": "any", "elapsed_ms": 39012, "probes": [{"type": "fullscreen", "matched": false, "checks": 93, "state": "shown"}, {"type": "image", "matched": true, "checks": 19, "score": 0.987, "best_score": 0.987, "threshold": 0.9}]}, "reason": "image"}"#))
+        guard case .gameReady(let session, "image") = ready.kind else { return XCTFail() }
+        let detection = try XCTUnwrap(session.detection)
+        XCTAssertEqual(detection.probes.count, 2)
+        let image = try XCTUnwrap(detection.matchedProbe(reason: "image"))
+        XCTAssertEqual(image.type, "image")
+        XCTAssertEqual(image.score, 0.987)
+        XCTAssertEqual(image.bestScore, 0.987)
+        XCTAssertEqual(image.threshold, 0.9)
+        XCTAssertEqual(image.checks, 19)
+        XCTAssertEqual(StreamDetectionText.detected(detection, reason: "image"), "Game screen detected")
+    }
+
+    func testRealTimeoutExplainsItself() throws {
+        // Zelda OoT in a native Wayland window, invisible to X11: the default probe never sees it.
+        let list = try SunlightJSON.decoder().decode(SunlightSessionList.self, from: Data("""
+        {"sessions": [{"id": "s9", "provider": "custom", "game_id": "zelda-oot", "name": "The Legend of Zelda: Ocarina of Time",
+          "state": "running", "ready": true, "ready_at": "2026-11-30T09:10:45Z", "ready_reason": "timeout",
+          "detection": {"match": "any", "elapsed_ms": 45003, "error": "no display",
+            "probes": [{"type": "fullscreen", "matched": false, "checks": 0, "state": "none", "error": "no display"},
+                       {"type": "image", "matched": false, "checks": 108, "score": 0.41, "best_score": 0.62, "threshold": 0.9},
+                       {"type": "window", "matched": false, "checks": 108, "state": "none"},
+                       {"type": "log", "matched": false, "checks": 54, "error": "file missing"}]}}]}
+        """.utf8))
+        let session = try XCTUnwrap(list.sessions?.first)
+        let detection = try XCTUnwrap(session.detection)
+        XCTAssertEqual(detection.error, "no display")
+        XCTAssertNil(detection.matchedProbe(reason: "timeout"))
+        XCTAssertEqual(StreamDetectionText.explanation(detection), [
+            "Full screen window: no display",
+            "Image: best score \(0.62.formatted(.number)) / \(0.9.formatted(.number))",
+            "Game window: no window",
+            "Log: file missing",
+            "no display",
+        ])
+
+        var state = StreamReadiness(mode: .gameReady)
+        state.firstFrame(at: at(4))
+        state.session(session, at: at(50))
+        XCTAssertFalse(state.shouldReveal(at: at(3600)))
+        XCTAssertEqual(state.offer(at: at(50)), .notDetected)
+    }
+
+    func testDetectionReadsLeniently() throws {
+        // Unknown fields, a probe of the wrong type, odd values: what reads is kept.
+        let ready = try XCTUnwrap(event("game.ready", #"{"id": "s1", "provider": "steam", "game_id": "570", "reason": "log", "detection": {"match": 3, "elapsed_ms": "soon", "future": {}, "probes": [{"type": "log", "matched": true, "checks": "many", "pattern": "Ready"}, 42, {"matched": "yes"}]}}"#))
+        guard case .gameReady(let session, "log") = ready.kind else { return XCTFail() }
+        let detection = try XCTUnwrap(session.detection)
+        XCTAssertNil(detection.match)
+        XCTAssertNil(detection.elapsedMs)
+        XCTAssertEqual(detection.matchedProbe(reason: "log")?.type, "log")
+        XCTAssertNil(detection.matchedProbe(reason: "log")?.checks)
+        XCTAssertEqual(StreamDetectionText.detected(detection, reason: "log"), "Game signal detected in its log")
 
         // An unreadable detection doesn't lose the event.
         let odd = try XCTUnwrap(event("game.ready", #"{"id": "s1", "provider": "steam", "game_id": "570", "reason": "window", "detection": 42}"#))
         guard case .gameReady(let session2, "window") = odd.kind else { return XCTFail() }
-        XCTAssertNil(session2.detection?.matched)
-        XCTAssertEqual(session2.detection?.tried, [])
+        XCTAssertEqual(session2.detection?.probes, [])
+
+        // No detection at all (game_ready without game_ready_probes): the reason still names the step.
+        XCTAssertEqual(StreamDetectionText.detected(nil, reason: "window"), "Game window detected")
+        XCTAssertNil(StreamDetectionText.detected(nil, reason: "immediate"))
+        XCTAssertEqual(StreamDetectionText.explanation(nil), [])
     }
 
     func testGameReadyEventWithOnlyTheReason() throws {

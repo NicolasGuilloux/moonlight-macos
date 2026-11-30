@@ -291,12 +291,62 @@
         }
       }
     },
+    "%@: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ : %2$@"
+          }
+        }
+      }
+    },
     "%@: %@ free" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ : %2$@ libres"
+          }
+        }
+      }
+    },
+    "%@: best score %@ / %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ : meilleur score %2$@ / %3$@"
+          }
+        }
+      }
+    },
+    "%@: no window" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : aucune fenêtre"
+          }
+        }
+      }
+    },
+    "%@: not seen" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : non détecté"
+          }
+        }
+      }
+    },
+    "%@: window not in full screen" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : fenêtre pas en plein écran"
           }
         }
       }
@@ -1251,6 +1301,16 @@
         }
       }
     },
+    "Command" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commande"
+          }
+        }
+      }
+    },
     "Companion" : {
       "localizations" : {
         "fr" : {
@@ -2031,6 +2091,16 @@
         }
       }
     },
+    "Full screen window" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fenêtre plein écran"
+          }
+        }
+      }
+    },
     "Full screen window detected" : {
       "localizations" : {
         "fr" : {
@@ -2157,6 +2227,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jeu arrêté"
+          }
+        }
+      }
+    },
+    "Game window" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fenêtre du jeu"
           }
         }
       }
@@ -2429,6 +2509,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Si le jeu a été lancé depuis un autre appareil, fermez-le depuis cet appareil."
+          }
+        }
+      }
+    },
+    "Image" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image"
           }
         }
       }
@@ -2839,6 +2929,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Emplacement"
+          }
+        }
+      }
+    },
+    "Log" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Journal"
           }
         }
       }
@@ -5297,6 +5397,16 @@
         }
       }
     },
+    "The game wasn't detected on screen." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu n'a pas été détecté à l'écran."
+          }
+        }
+      }
+    },
     "The game's description, genres and developer will appear here in a future version." : {
       "localizations" : {
         "fr" : {
@@ -5463,16 +5573,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trop d'appareils attendent d'être appairés. Approuvez-les ou refusez-les sur le PC, puis réessayez."
-          }
-        }
-      }
-    },
-    "Tried: %@" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Détections essayées : %@"
           }
         }
       }
@@ -6017,52 +6117,12 @@
         }
       }
     },
-    "command" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "commande"
-          }
-        }
-      }
-    },
-    "full screen" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "plein écran"
-          }
-        }
-      }
-    },
-    "image" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "image"
-          }
-        }
-      }
-    },
     "less than a minute" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "moins d'une minute"
-          }
-        }
-      }
-    },
-    "log" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "journal"
           }
         }
       }
@@ -6093,16 +6153,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "version %@"
-          }
-        }
-      }
-    },
-    "window" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "fenêtre"
           }
         }
       }
