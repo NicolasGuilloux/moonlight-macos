@@ -389,7 +389,7 @@ private struct SearchResultRow: View {
         let running = model.isRunning(game)
         let state = model.installState(of: game)
         let installed = state == .installed || state == .unknown
-        return Text(running ? String(localized: "Running") : SunlightFormat.state(state))
+        return Text(running ? String(localized: "Running") : SunlightFormat.state(state, download: nil, isInstalled: game.isInstalled))
             .font(.system(size: 11.5, weight: .semibold))
             .foregroundColor(running ? Color(hex: 0x04120C) : (installed ? Color(hex: 0xA7F3D0) : .white.opacity(0.75)))
             .padding(.horizontal, 9)

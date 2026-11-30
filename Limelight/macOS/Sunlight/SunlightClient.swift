@@ -329,12 +329,17 @@ final class SunlightClient {
         return try await sendAllowingEmpty("POST", Self.gamePath(key) + "/install", body: body)
     }
 
-    func uninstall(_ key: SunlightGameKey) async throws {
-        let _: Empty = try await send("POST", Self.gamePath(key) + "/uninstall")
+    /// The download as it is after the request (`uninstalling`, with a hint while it waits), when the server says.
+    @discardableResult
+    func uninstall(_ key: SunlightGameKey) async throws -> SunlightDownload? {
+        try await sendAllowingEmpty("POST", Self.gamePath(key) + "/uninstall")
     }
 
-    func cancelInstall(_ key: SunlightGameKey) async throws {
-        let _: Empty = try await send("POST", Self.gamePath(key) + "/cancel")
+    /// The download as it is after the cancel: `not_installed` when the request was dropped, `uninstalling`
+    /// (with a hint while it waits) while the store client removes the partial download.
+    @discardableResult
+    func cancelInstall(_ key: SunlightGameKey) async throws -> SunlightDownload? {
+        try await sendAllowingEmpty("POST", Self.gamePath(key) + "/cancel")
     }
 
     func pause(_ key: SunlightGameKey) async throws {

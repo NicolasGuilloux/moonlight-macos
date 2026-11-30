@@ -557,10 +557,10 @@ final class GameLauncherPanel: NSObject {
             if LauncherNotifications.notifiesInstallFinished {
                 notification = (String(localized: "Installation Finished"), message)
             }
-        case .installNeedsConfirmation(let name, _):
-            message = String(localized: "Confirm the installation of \(name) on the PC")
+        case .needsAttention(let name, let state, let hint):
+            message = SunlightFormat.attentionTitle(name: name, state: state)
             if LauncherNotifications.notifiesInstallFinished {
-                notification = (String(localized: "Confirm on the PC"), String(localized: "The store on \(host) is waiting for a confirmation to install \(name)."))
+                notification = (String(localized: "Confirm on the PC"), hint ?? SunlightFormat.attentionDetail(name: name, state: state, host: host))
             }
         case .installExpired(let name):
             message = String(localized: "The installation of \(name) didn't start on \(host)")
@@ -641,6 +641,12 @@ struct GameLauncherView: View {
 
                 LauncherTopBar(model: model, width: size.width)
                     .frame(width: size.width)
+
+                if model.status == nil, !model.settingsOpen, !model.pairingOpen, model.launch == nil {
+                    SunlightAttentionBanner(model: model, downloads: model.companion.downloads, prompts: model.companion.prompts)
+                        .padding(.top, LauncherTopBar.height + 10)
+                        .frame(width: size.width, alignment: .top)
+                }
 
                 if model.popover != nil {
                     // Clicking outside a panel closes it.

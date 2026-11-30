@@ -212,6 +212,41 @@ enum SunlightFormat {
         return self.state(state, attention: download?.hint != nil)
     }
 
+    /// What a download flagged with `install.attention` asks of the user, in a line.
+    static func attentionTitle(name: String, state: SunlightInstallState, short: Bool = false) -> String {
+        if short {
+            // Under the game's name.
+            switch SunlightAttentionKind(state) {
+            case .install: return String(localized: "Confirm the installation on the PC")
+            case .removal: return String(localized: "Confirm the removal on the PC")
+            case .other: return String(localized: "The store on the PC needs a click")
+            }
+        }
+        switch SunlightAttentionKind(state) {
+        case .install: return String(localized: "Confirm the installation of \(name) on the PC")
+        case .removal: return String(localized: "Confirm the removal of \(name) on the PC")
+        case .other: return String(localized: "\(name) needs a click on the PC")
+        }
+    }
+
+    /// The same, when the server gave no hint.
+    static func attentionDetail(name: String, state: SunlightInstallState, host: String) -> String {
+        switch SunlightAttentionKind(state) {
+        case .install: return String(localized: "The store on \(host) is waiting for a confirmation to install \(name).")
+        case .removal: return String(localized: "The store on \(host) is waiting for a confirmation to remove \(name).")
+        case .other: return String(localized: "The store on \(host) doesn't react: it may be showing a dialog for \(name).")
+        }
+    }
+
+    /// What a download's state shows on a cover, a button or its status: an `uninstalling` game that isn't
+    /// installed is a cancelled download being removed.
+    static func state(_ state: SunlightInstallState, download: SunlightDownload?, isInstalled: Bool) -> String {
+        if state == .uninstalling && !isInstalled {
+            return String(localized: "Cancelling")
+        }
+        return self.state(state, download: download)
+    }
+
     /// What an install state shows on a cover or a button.
     static func state(_ state: SunlightInstallState, attention: Bool = false) -> String {
         switch state {

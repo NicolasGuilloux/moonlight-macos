@@ -245,7 +245,8 @@ struct GameActionButtons: View {
             }
             if state.isBusy {
                 let key = game.sunlightKey ?? SunlightGameKey(provider: "", id: "")
-                DownloadStatusView(state: state, download: downloads[key], dependencies: downloads.dependencies(of: key), large: large)
+                DownloadStatusView(state: state, download: downloads[key], dependencies: downloads.dependencies(of: key),
+                                   attention: downloads.needsAttention(key), isInstalled: game.isInstalled, large: large)
             } else if state == .updateRequired {
                 UpdateRequiredHint(reason: model.updateUnavailableReason(game), large: large)
             }
@@ -327,12 +328,20 @@ struct DownloadStatusView: View {
     let download: SunlightDownload?
     /// Runtimes the store installs for this game (Steam Linux Runtime), shown here rather than as games.
     var dependencies: [SunlightDownload] = []
+    /// Sunlight flagged it with `install.attention`: the store client probably shows a dialog on the PC.
+    var attention = false
+    /// An `uninstalling` game that isn't installed is a cancelled download being removed.
+    var isInstalled = true
     var large = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Text(verbatim: SunlightFormat.state(state, download: download))
+                if state == .uninstalling {
+                    Image(systemName: "trash")
+                        .font(.system(size: large ? 13 : 11.5, weight: .semibold))
+                }
+                Text(verbatim: SunlightFormat.state(state, download: download, isInstalled: isInstalled))
                     .font(.system(size: large ? 14 : 12.5, weight: .semibold))
                 if let fraction = download?.progress?.fraction, state == .downloading || state == .paused {
                     Text(verbatim: fraction.formatted(.percent.precision(.fractionLength(0))))
@@ -351,15 +360,51 @@ struct DownloadStatusView: View {
             ForEach(dependencies, id: \.key) { dependency in
                 DependencyLine(download: dependency)
             }
-            if let hint = download?.hint, !hint.isEmpty {
-                // A confirmation on the PC, or what the download waits on (a runtime installed first, say).
+            if attention {
+                // The store client doesn't react, whatever the state (an install, a cancel, an uninstall).
+                AttentionCallout(title: SunlightFormat.attentionTitle(name: download?.name ?? "", state: state, short: true),
+                                 hint: download?.hint?.nonEmpty, large: large)
+            } else if let hint = download?.hint, !hint.isEmpty {
+                // A confirmation on the PC, or what the download waits on (a runtime installed first, the
+                // store client's restart to remove the game).
                 let confirm = state == .installRequested
-                Label(hint, systemImage: confirm ? "hand.tap" : "info.circle")
-                    .font(.system(size: 12))
-                    .foregroundColor(confirm ? Color(hex: 0xFCD34D) : .white.opacity(0.75))
+                Label(hint, systemImage: confirm ? "hand.tap" : (state == .uninstalling ? "clock" : "info.circle"))
+                    .font(.system(size: large ? 13 : 12))
+                    .foregroundColor(confirm ? LauncherPalette.warning : .white.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: large ? 520 : 420, alignment: .leading)
             }
         }
+    }
+}
+
+/// What the store client on the PC waits for (`install.attention`): a box that stands out, with the server's hint.
+struct AttentionCallout: View {
+    let title: String
+    let hint: String?
+    var large = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "hand.tap.fill")
+                .foregroundColor(LauncherPalette.warning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title)
+                    .font(.system(size: large ? 13.5 : 12.5, weight: .semibold))
+                    .foregroundColor(.white)
+                if let hint {
+                    Text(verbatim: hint)
+                        .font(.system(size: large ? 12.5 : 11.5))
+                        .foregroundColor(.white.opacity(0.8))
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: large ? 520 : 420, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LauncherPalette.warning.opacity(0.14)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(LauncherPalette.warning.opacity(0.45), lineWidth: 1))
     }
 }
 
@@ -417,12 +462,25 @@ struct CoverStateOverlay: View {
     var body: some View {
         let state = model.installState(of: game)
         if state.isBusy {
+            let attention = game.sunlightKey.map(downloads.needsAttention) ?? false
             VStack(alignment: .leading, spacing: 5) {
                 if !compact {
-                    Text(verbatim: label(state))
-                        .font(.system(size: 10.5, weight: .bold).monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    HStack(spacing: 4) {
+                        if attention {
+                            Image(systemName: "hand.tap.fill")
+                                .foregroundColor(LauncherPalette.warning)
+                        } else if state == .uninstalling {
+                            Image(systemName: "trash")
+                        }
+                        Text(verbatim: attention ? String(localized: "To Confirm", comment: "On a cover: the store on the PC waits for a click") : label(state))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                } else if attention {
+                    Image(systemName: "hand.tap.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(LauncherPalette.warning)
                 }
                 ProgressBar(fraction: state == .downloading || state == .paused ? downloads[game.sunlightKey!]?.progress?.fraction : nil)
                     .frame(height: 4)
@@ -463,7 +521,7 @@ struct CoverStateOverlay: View {
         if state == .downloading, let fraction = download?.progress?.fraction {
             return fraction.formatted(.percent.precision(.fractionLength(0)))
         }
-        return SunlightFormat.state(state, download: download)
+        return SunlightFormat.state(state, download: download, isInstalled: game.isInstalled)
     }
 }
 
@@ -554,9 +612,11 @@ struct InstallLine: View {
     var body: some View {
         let state = model.installState(of: game)
         if state.isBusy {
-            Text(verbatim: SunlightFormat.state(state, download: game.sunlightKey.flatMap { downloads[$0] }))
+            let attention = game.sunlightKey.map(downloads.needsAttention) ?? false
+            Text(verbatim: attention ? String(localized: "Confirm on the PC")
+                 : SunlightFormat.state(state, download: game.sunlightKey.flatMap { downloads[$0] }, isInstalled: game.isInstalled))
                 .font(.system(size: 12))
-                .foregroundColor(LauncherPalette.accent)
+                .foregroundColor(attention ? LauncherPalette.warning : LauncherPalette.accent)
                 .lineLimit(1)
         } else {
             Button {
@@ -910,5 +970,94 @@ private struct PromptOptionRow: View {
         .disabled(option.isDisabled)
         .opacity(option.isDisabled ? 0.55 : 1)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// MARK: - Attention
+
+/// Under the top bar, on every screen: the downloads Sunlight flagged with `install.attention` (an install, a
+/// cancel or an uninstall the store client doesn't react to, probably behind a dialog on the PC) and the
+/// questions a provider waits on that aren't shown in their sheet. Each goes when its download changes state
+/// or its question closes; Hide puts one away until then.
+struct SunlightAttentionBanner: View {
+    @ObservedObject var model: GameLauncherModel
+    @ObservedObject var downloads: SunlightDownloads
+    @ObservedObject var prompts: SunlightPrompts
+    @State private var hidden: Set<String> = []
+
+    var body: some View {
+        let waiting = downloads.attentionDownloads.filter { !hidden.contains(Self.id($0)) }
+        let questions = prompts.open.filter { $0.id != prompts.presentedID && !hidden.contains($0.id) }
+        if !waiting.isEmpty || !questions.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(waiting, id: \.key) { download in
+                    row(symbol: "hand.tap.fill",
+                        title: SunlightFormat.attentionTitle(name: name(of: download), state: download.installState),
+                        detail: download.hint?.nonEmpty ?? SunlightFormat.attentionDetail(name: name(of: download), state: download.installState, host: model.hostLabel),
+                        action: game(download.key).flatMap { game in
+                            model.detailGame?.id == game.id ? nil : (String(localized: "Show"), { model.openDetail(game) })
+                        },
+                        hide: Self.id(download))
+                }
+                ForEach(questions) { prompt in
+                    row(symbol: "questionmark.bubble.fill", title: prompt.title,
+                        detail: prompt.gameName ?? String(localized: "Sunlight asks"),
+                        action: (String(localized: "Answer"), { prompts.present(prompt.id) }),
+                        hide: prompt.id)
+                }
+            }
+            .padding(14)
+            .frame(width: 560, alignment: .leading)
+            .glassPanel(cornerRadius: 18)
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(LauncherPalette.warning.opacity(0.5), lineWidth: 1))
+            .transition(.opacity.combined(with: .offset(y: -6)))
+        }
+    }
+
+    private func row(symbol: String, title: String, detail: String, action: (String, () -> Void)?, hide: String) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 18))
+                .foregroundColor(LauncherPalette.warning)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(.white)
+                Text(verbatim: detail)
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.78))
+                    .lineLimit(3)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if let action {
+                GlassButton(title: action.0, height: 28, fontSize: 12.5, tint: LauncherPalette.warning, action: action.1)
+            }
+            Button {
+                hidden.insert(hide)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white.opacity(0.7))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Text("Hide until it changes"))
+        }
+    }
+
+    /// Hidden until the download changes state.
+    private static func id(_ download: SunlightDownload) -> String {
+        "\(download.provider)/\(download.id)/\(download.state ?? "")"
+    }
+
+    private func game(_ key: SunlightGameKey) -> LauncherGame? {
+        model.games.first { $0.sunlightKey == key }
+    }
+
+    private func name(of download: SunlightDownload) -> String {
+        download.name ?? game(download.key)?.name ?? download.id
     }
 }

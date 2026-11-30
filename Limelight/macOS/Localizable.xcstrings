@@ -171,6 +171,16 @@
         }
       }
     },
+    "%@ needs a click on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ attend un clic sur le PC"
+          }
+        }
+      }
+    },
     "%@ of %@" : {
       "localizations" : {
         "fr" : {
@@ -1111,6 +1121,16 @@
         }
       }
     },
+    "Cancelling" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annulation"
+          }
+        }
+      }
+    },
     "Cancelling this update would uninstall %@. Pause or cancel it on the PC." : {
       "localizations" : {
         "fr" : {
@@ -1337,6 +1357,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Confirmez l'installation de %@ sur le PC"
+          }
+        }
+      }
+    },
+    "Confirm the installation on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmez l'installation sur le PC"
+          }
+        }
+      }
+    },
+    "Confirm the removal of %@ on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmez la suppression de %@ sur le PC"
+          }
+        }
+      }
+    },
+    "Confirm the removal on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmez la suppression sur le PC"
           }
         }
       }
@@ -2419,6 +2469,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masquer le contenu sensible"
+          }
+        }
+      }
+    },
+    "Hide until it changes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer jusqu'au prochain changement"
           }
         }
       }
@@ -4694,6 +4754,16 @@
         }
       }
     },
+    "Show" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher"
+          }
+        }
+      }
+    },
     "Show Game" : {
       "localizations" : {
         "fr" : {
@@ -5137,6 +5207,16 @@
         }
       }
     },
+    "Sunlight asks" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight demande"
+          }
+        }
+      }
+    },
     "Sunlight can't be reached: %@" : {
       "localizations" : {
         "fr" : {
@@ -5467,12 +5547,42 @@
         }
       }
     },
+    "The store on %@ doesn't react: it may be showing a dialog for %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La boutique sur %1$@ ne réagit pas : elle affiche peut-être une fenêtre pour %2$@."
+          }
+        }
+      }
+    },
     "The store on %@ is waiting for a confirmation to install %@." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "La boutique sur %1$@ attend une confirmation pour installer %2$@."
+          }
+        }
+      }
+    },
+    "The store on %@ is waiting for a confirmation to remove %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La boutique sur %1$@ attend une confirmation pour supprimer %2$@."
+          }
+        }
+      }
+    },
+    "The store on the PC needs a click" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La boutique sur le PC attend un clic"
           }
         }
       }
@@ -5563,6 +5673,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cette question a été fermée : %@"
+          }
+        }
+      }
+    },
+    "To Confirm" : {
+      "comment" : "On a cover: the store on the PC waits for a click",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À confirmer"
           }
         }
       }

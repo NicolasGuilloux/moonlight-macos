@@ -25,7 +25,9 @@ struct SunlightHostRef: Equatable {
 /// Something to tell the user: a toast, and a notification when the window isn't in front.
 enum SunlightNotice: Equatable {
     case installFinished(String)
-    case installNeedsConfirmation(String, hint: String?)
+    /// `install.attention`: an install, a cancel or an uninstall the store client doesn't react to, probably
+    /// behind a dialog on the PC. The state tells which; the hint is the server's explanation.
+    case needsAttention(String, state: SunlightInstallState, hint: String?)
     case installExpired(String)
     case installCancelled(String)
     case uninstallFinished(String)
@@ -99,6 +101,8 @@ final class SunlightCompanion: ObservableObject {
     private var connectTask: Task<Void, Never>?
     private var libraryRefresh: DispatchWorkItem?
     private var retryTimer: Timer?
+    /// Reads the downloads again while one waits on the PC (see `refreshDownloads`).
+    private var waitingTimer: Timer?
     /// Changes when the host or the pairing changes, so late answers are dropped.
     private var generation = 0
 
@@ -450,6 +454,7 @@ final class SunlightCompanion: ObservableObject {
                     self.libraries = system?.libraries ?? []
                     self.status = .connected
                     self.retryTimer?.invalidate()
+                    self.watchWaitingDownloads()
                     self.prompts.attach(client, info: info)
                     self.openEventStream(client)
                 }
@@ -474,6 +479,8 @@ final class SunlightCompanion: ObservableObject {
         libraryRefresh?.cancel()
         retryTimer?.invalidate()
         retryTimer = nil
+        waitingTimer?.invalidate()
+        waitingTimer = nil
         client = nil
         prompts.detach()
         isTryingSunshine = false
@@ -935,15 +942,48 @@ final class SunlightCompanion: ObservableObject {
     }
 
     func uninstall(_ key: SunlightGameKey) async throws {
-        try await perform { try await $0.uninstall(key) }
+        let download = try await perform { try await $0.uninstall(key) }
         await MainActor.run {
-            let name = self.games.first { $0.key == key }?.name
-            self.downloads.setState(SunlightInstallState.uninstalling.rawValue, for: SunlightGameRef(provider: key.provider, id: key.id, name: name))
+            if let download, download.installState == .uninstalling {
+                self.downloads.update(download)
+            } else {
+                let name = self.games.first { $0.key == key }?.name
+                self.downloads.setState(SunlightInstallState.uninstalling.rawValue, for: SunlightGameRef(provider: key.provider, id: key.id, name: name))
+            }
         }
     }
 
     func cancelInstall(_ key: SunlightGameKey) async throws {
-        try await perform { try await $0.cancelInstall(key) }
+        let download = try await perform { try await $0.cancelInstall(key) }
+        await MainActor.run {
+            guard let download else { return }
+            if download.installState.isBusy {
+                // Removing the partial download, with the server's hint while it waits.
+                self.downloads.update(download)
+            } else if download.installState == .notInstalled {
+                self.downloads.remove(key)
+            }
+        }
+    }
+
+    /// Reads the downloads every few seconds while one waits on the PC.
+    private func watchWaitingDownloads() {
+        waitingTimer?.invalidate()
+        waitingTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            guard let self, self.downloads.hasWaitingDownloads else { return }
+            self.refreshDownloads()
+        }
+    }
+
+    /// Reads the downloads again: the hint of one waiting on the PC or on the store client's restart changes
+    /// without an event.
+    func refreshDownloads() {
+        guard let client, isConnected else { return }
+        let generation = generation
+        Task { @MainActor [weak self] in
+            guard let list = try? await client.downloads(), let self, self.generation == generation else { return }
+            self.downloads.replaceAll(list)
+        }
     }
 
     func pause(_ key: SunlightGameKey) async throws {
@@ -1027,9 +1067,12 @@ final class SunlightCompanion: ObservableObject {
             self.downloads.replaceAll(downloads)
             applySessions(SunlightSessionList(sessions: sessions, pending: pendingLaunch))
         case .download(let download, let attention):
-            downloads.update(download)
             if attention {
-                onNotice?(.installNeedsConfirmation(download.name ?? name(of: SunlightGameRef(provider: download.provider, id: download.id)), hint: download.hint))
+                downloads.flagAttention(download)
+                let name = download.name ?? name(of: SunlightGameRef(provider: download.provider, id: download.id))
+                onNotice?(.needsAttention(name, state: downloads[download.key]?.installState ?? download.installState, hint: download.hint))
+            } else {
+                downloads.update(download)
             }
         case .downloadState(let ref, _, let to):
             if let to, to != SunlightInstallState.installed.rawValue, to != SunlightInstallState.notInstalled.rawValue {

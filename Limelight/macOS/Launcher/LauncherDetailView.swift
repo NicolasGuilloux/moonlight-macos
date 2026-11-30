@@ -266,7 +266,7 @@ private struct DetailBody: View {
         if model.isRunning(game) {
             return String(localized: "Running")
         }
-        return SunlightFormat.state(model.installState(of: game))
+        return SunlightFormat.state(model.installState(of: game), download: nil, isInstalled: game.isInstalled)
     }
 }
 
