@@ -129,7 +129,8 @@
     
     self.windowWillCloseNotification = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         if ([weakSelf isOurWindowTheWindowInNotiifcation:note]) {
-            [weakSelf.loadingScreen stop];
+            // Tells a launch that failed while the user watched the stream, now that it closes.
+            [weakSelf.loadingScreen streamWindowWillClose];
             [weakSelf.statsOverlay stop];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (weakSelf.useSystemControllerDriver) {
@@ -744,6 +745,19 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
     // The game ended before it was on screen: the launcher then says why.
     loadingScreen.onClose = ^{
         [weakSelf closeWindowFromMainQueueWithMessage:nil];
+    };
+    // Shown with Show Stream, the launch failed: the stream stays open with this banner at its top.
+    loadingScreen.onShowBanner = ^(NSView *banner) {
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf == nil) {
+            return;
+        }
+        [strongSelf.view addSubview:banner];
+        [NSLayoutConstraint activateConstraints:@[
+            [banner.topAnchor constraintEqualToAnchor:strongSelf.view.topAnchor constant:18],
+            [banner.centerXAnchor constraintEqualToAnchor:strongSelf.view.centerXAnchor],
+        ]];
+        strongSelf.streamView.topmostSubview = banner;
     };
     [loadingScreen start];
 }

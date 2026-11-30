@@ -1431,6 +1431,16 @@
         }
       }
     },
+    "Close the stream to see why." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermez le stream pour voir pourquoi."
+          }
+        }
+      }
+    },
     "Coming Soon" : {
       "localizations" : {
         "fr" : {
@@ -6353,6 +6363,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le jeu s'est fermé sur %@ juste après son lancement."
+          }
+        }
+      }
+    },
+    "The game didn't start on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu n'a pas démarré sur le PC"
+          }
+        }
+      }
+    },
+    "The game stopped on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu s'est arrêté sur le PC"
           }
         }
       }

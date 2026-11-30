@@ -107,6 +107,12 @@ struct SunlightLaunchFailure: Equatable {
     var isFailed: Bool {
         endReason == "failed"
     }
+
+    /// The user is watching the stream: it stays open (a banner says the game stopped), and the alert waits until
+    /// the stream closes. Before Show Stream, the loading screen closes the stream and the alert shows at once.
+    var waitsForTheStreamToClose: Bool {
+        afterShowStream
+    }
 }
 
 /// The state machine of the loading screen. Every input carries its time, so tests drive it without waiting.

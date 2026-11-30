@@ -69,6 +69,8 @@ final class StreamLoadingScreen: NSObject {
     @objc var onClose: (() -> Void)?
     /// Why the game ended before it was on screen, for the launcher's alert.
     var onGameFailed: ((SunlightLaunchFailure) -> Void)?
+    /// Shown with Show Stream, the launch failed: a small banner to lay over the stream, which stays open.
+    @objc var onShowBanner: ((NSView) -> Void)?
 
     private let model: StreamLoadingModel
     private var state: StreamReadiness
@@ -84,6 +86,8 @@ final class StreamLoadingScreen: NSObject {
     private var terminationDeadline: Date?
     private var terminationCompletion: ((Bool) -> Void)?
     private var failed = false
+    /// The launch failed after Show Stream: the alert waits for the stream window to close.
+    private var pendingFailure: SunlightLaunchFailure?
     private var timer: Timer?
     private var lastPoll: Date?
     /// The game's session was seen: its end, before the game was ready, ends the wait.
@@ -172,7 +176,18 @@ final class StreamLoadingScreen: NSObject {
         return true
     }
 
-    /// The stream window closes.
+    /// The stream window closes (the user closed it, or the stream ended): a failure kept while the user watched
+    /// the stream is told now.
+    @objc func streamWindowWillClose() {
+        stop()
+        if let failure = pendingFailure {
+            pendingFailure = nil
+            NSLog("Moonshine: the stream closed, telling why the game stopped")
+            onGameFailed?(failure)
+        }
+    }
+
+    /// Stops following the game.
     @objc func stop() {
         watchesAfterReveal = false
         timer?.invalidate()
@@ -363,7 +378,8 @@ final class StreamLoadingScreen: NSObject {
         completion?(false)
     }
 
-    /// The game ended before it was on screen: the window closes and the launcher shows why.
+    /// The game ended before it was on screen: the window closes and the launcher shows why. Shown with Show Stream,
+    /// the stream stays open with a banner, and the launcher says why once it closes.
     private func fail(_ failure: SunlightLaunchFailure) {
         failed = true
         stop()
@@ -372,6 +388,13 @@ final class StreamLoadingScreen: NSObject {
         let completion = terminationCompletion
         terminationCompletion = nil
         terminationDeadline = nil
+        if failure.waitsForTheStreamToClose {
+            pendingFailure = failure
+            onShowBanner?(StreamStoppedBanner.makeView(failure))
+            // The stream already ended: it closes, and the alert follows.
+            completion?(false)
+            return
+        }
         onClose?()
         onGameFailed?(failure)
         completion?(true)
@@ -397,6 +420,49 @@ final class StreamLoadingScreen: NSObject {
         }, completionHandler: {
             view.removeFromSuperview()
         })
+    }
+}
+
+// MARK: - Banner
+
+/// Over a stream shown with Show Stream whose launch failed: says so without getting in the way (no clicks), until
+/// the user closes the stream and the launcher tells why.
+struct StreamStoppedBanner: View {
+    let failure: SunlightLaunchFailure
+
+    static func makeView(_ failure: SunlightLaunchFailure) -> NSView {
+        let view = PassThroughHostingView(rootView: StreamStoppedBanner(failure: failure))
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(.orange)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(failure.isFailed ? "The game didn't start on the PC" : "The game stopped on the PC")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Close the stream to see why.")
+                    .font(.system(size: 11.5))
+                    .foregroundColor(.white.opacity(0.7))
+            }
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(Capsule().fill(Color.black.opacity(0.72)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.18)))
+        .fixedSize()
+        .allowsHitTesting(false)
+        .preferredColorScheme(.dark)
+    }
+}
+
+/// Lets every click through to the stream below.
+private final class PassThroughHostingView<Content: View>: NSHostingView<Content> {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
     }
 }
 

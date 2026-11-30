@@ -1,8 +1,8 @@
 //
 //  ShowStreamFailureTests.swift
 //  The launch after Show Stream (a detection timeout, Steam waiting on the PC, no answer from Sunlight, an old
-//  server): a failed launch, or a game that closes right away, still ends with the launcher's alert; a game the
-//  user played and quit, or stopped, doesn't.
+//  server): a failed launch, or a game that closes right away, still ends with the launcher's alert, once the user
+//  closes the stream (it stays open meanwhile); a game the user played and quit, or stopped, doesn't.
 //
 
 import XCTest
@@ -72,6 +72,8 @@ final class ShowStreamFailureTests: XCTestCase {
         XCTAssertEqual(failure.code, "steam_waiting_user")
         XCTAssertEqual(failure.message, Self.waitingUser)
         XCTAssertTrue(failure.afterShowStream)
+        // The user watches the stream: it stays open, and the alert waits for it to close.
+        XCTAssertTrue(failure.waitsForTheStreamToClose)
         let alert = HostFailure.gameDidNotStart(failure, action: .launch("Spacewar"), host: "Mewenn")
         XCTAssertEqual(alert.title, "The Game Didn't Start")
         XCTAssertEqual(alert.explanation, Self.waitingUser)
@@ -101,6 +103,7 @@ final class ShowStreamFailureTests: XCTestCase {
         let failure = try XCTUnwrap(state.failure)
         XCTAssertEqual(failure.endReason, "exited")
         XCTAssertEqual(failure.exitCode, 139)
+        XCTAssertTrue(failure.waitsForTheStreamToClose)
         let alert = HostFailure.gameDidNotStart(failure, action: .launch("Spacewar"), host: "Mewenn")
         XCTAssertEqual(alert.title, "The Game Closed")
         XCTAssertEqual(alert.explanation, "The game closed on Mewenn right after it started.")
@@ -116,6 +119,7 @@ final class ShowStreamFailureTests: XCTestCase {
         state.showStream(at: at(5))
         state.gameEnded(nil, at: at(15))
         XCTAssertEqual(state.failure, SunlightLaunchFailure(afterShowStream: true))
+        XCTAssertEqual(state.failure?.waitsForTheStreamToClose, true)
     }
 
     /// Declined the EULA: the game exits before it ever ran.

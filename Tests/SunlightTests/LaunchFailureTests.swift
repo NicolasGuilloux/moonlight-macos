@@ -71,6 +71,8 @@ final class LaunchFailureTests: XCTestCase {
         XCTAssertEqual(failure.message, Self.notResponding)
         XCTAssertEqual(failure.code, "steam_not_responding")
         XCTAssertTrue(failure.isFailed)
+        // The loading screen is up: the stream closes and the alert shows at once.
+        XCTAssertFalse(failure.waitsForTheStreamToClose)
         // Never the stream instead.
         XCTAssertFalse(state.shouldReveal(at: at(3600)))
     }
