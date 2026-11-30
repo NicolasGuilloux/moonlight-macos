@@ -775,6 +775,10 @@ struct SunlightEvent {
         case promptCreated(SunlightPrompt)
         /// A prompt was answered, cancelled or expired, on this device or another.
         case promptClosed(SunlightPromptClosure)
+        /// Sunshine's health changed (`sunshine_restart`).
+        case sunshineStatus(SunshineStatus)
+        /// Sunlight's restart of Sunshine ended.
+        case sunshineRestarted(SunshineRestarted)
         /// An event this version doesn't know, with its game when it has one.
         case other(SunlightGameRef?)
     }
@@ -878,6 +882,10 @@ struct SunlightEvent {
             return .promptCreated(prompt)
         case "prompt.closed":
             return data(SunlightPromptClosure.self).map(Kind.promptClosed) ?? .other(nil)
+        case "sunshine.status":
+            return data(SunshineStatus.self).map(Kind.sunshineStatus) ?? .other(nil)
+        case "sunshine.restarted":
+            return data(SunshineRestarted.self).map(Kind.sunshineRestarted) ?? .other(nil)
         default:
             return .other(data(SunlightGameRef.self))
         }

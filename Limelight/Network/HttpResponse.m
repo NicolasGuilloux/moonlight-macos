@@ -13,7 +13,7 @@
 @implementation HttpResponse {
     NSMutableDictionary* _elements;
 }
-@synthesize data, statusCode, statusMessage;
+@synthesize data, statusCode, statusMessage, diagnosis;
 
 - (void) populateWithData:(NSData*)xml {
     self.data = xml;
@@ -40,6 +40,14 @@
 
 - (void) parseData {
     _elements = [[NSMutableDictionary alloc] init];
+    // A reply that isn't XML (Sunshine answers an empty body when a request's handler throws) fails with a
+    // message: callers show it, and nothing is left from a previous reply (a fallback request).
+    self.statusCode = 0;
+    self.statusMessage = NSLocalizedString(@"Sunshine sent an invalid response", @"GameStream reply that isn't XML");
+    if (self.data.length == 0) {
+        Log(LOG_W, @"Empty reply instead of XML.");
+        return;
+    }
     xmlDocPtr docPtr = xmlParseMemory([self.data bytes], (int)[self.data length]);
     if (docPtr == NULL) {
         Log(LOG_W, @"An error occured trying to parse xml.");

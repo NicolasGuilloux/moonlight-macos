@@ -10,6 +10,8 @@
 #import "StreamConfiguration.h"
 #import "StreamStats.h"
 
+@class GameStreamDiagnosis;
+
 @protocol ConnectionCallbacks <NSObject>
 
 - (void) connectionStarted;
@@ -20,6 +22,11 @@
 - (void) launchFailed:(NSString*)message;
 - (void) rumble:(unsigned short)controllerNumber lowFreqMotor:(unsigned short)lowFreqMotor highFreqMotor:(unsigned short)highFreqMotor;
 - (void) connectionStatusUpdate:(int)status;
+
+@optional
+/// A GameStream request of the launch (serverinfo, launch, resume) failed: what it got back, to explain it.
+/// Called instead of launchFailed:.
+- (void) launchFailedWithDiagnosis:(GameStreamDiagnosis*)diagnosis;
 
 @end
 

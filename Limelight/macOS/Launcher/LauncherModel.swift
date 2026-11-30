@@ -550,6 +550,13 @@ final class GameLauncherModel: ObservableObject {
     @Published var showsHiddenGames = false
     /// What the host's state shows instead of its Sunshine apps: no host, loading, offline, not paired or no games.
     @Published var hostStatus: LauncherStatus?
+    /// The game list couldn't be read though the PC answers, such as Sunshine's malformed replies: a banner.
+    @Published var hostIssue: HostFailure?
+    var hostIssueRetry: (() -> Void)?
+    /// A stream from this Mac is open.
+    @Published var isStreaming = false
+    /// The launcher's window, for the alerts.
+    var alertWindow: (() -> NSWindow?)?
     @Published var desktopApp: TemporaryApp?
     @Published var bigPictureApp: TemporaryApp?
     /// The generic Sunshine app that starts the game queued in Sunlight.
@@ -675,7 +682,7 @@ final class GameLauncherModel: ObservableObject {
             if let sunlightApp, runningID == sunlightApp.id, isRunning(button) {
                 onQuit?(sunlightApp)
             } else if companion.activeSession(for: shortcut.key) != nil {
-                perform(String(localized: "Couldn't stop \(shortcut.name)")) {
+                perform(.stop(shortcut.name)) {
                     try await self.companion.stop(shortcut.key)
                 } done: {
                     self.showToast(String(localized: "\(shortcut.name) was closed on \(self.hostLabel)"))
@@ -1046,7 +1053,7 @@ final class GameLauncherModel: ObservableObject {
     }
 
     /// Queues a game (`gameID`) or a shortcut (no `gameID`) in Sunlight, then streams the app it names.
-    private func launchWithSunlight(_ key: SunlightGameKey, name: String, gameID: String?) {
+    func launchWithSunlight(_ key: SunlightGameKey, name: String, gameID: String?) {
         guard sunlightApp != nil else {
             showToast(String(localized: "Add an app named “Sunlight” in Sunshine, running “sunlight launch”, to start Sunlight's games."))
             return
@@ -1066,7 +1073,9 @@ final class GameLauncherModel: ObservableObject {
                 }
             } catch {
                 await MainActor.run {
-                    self.showToast(String(localized: "Couldn't start \(name): \(error.localizedDescription)"))
+                    self.present(HostFailure.classify(error, action: .launch(name), host: self.hostLabel), retry: {
+                        self.launchWithSunlight(key, name: name, gameID: gameID)
+                    })
                 }
             }
         }
@@ -1078,7 +1087,7 @@ final class GameLauncherModel: ObservableObject {
         if let sunlightApp, runningID == sunlightApp.id, isRunning(game), game.app == nil {
             onQuit?(sunlightApp)
         } else if let key = game.sunlightKey, companion.activeSession(for: key) != nil, can("stop", game) {
-            perform(String(localized: "Couldn't stop \(game.name)")) {
+            perform(.stop(game.name)) {
                 try await self.companion.stop(key)
             } done: {
                 self.showToast(String(localized: "\(game.name) was closed on \(self.hostLabel)"))
@@ -1094,7 +1103,7 @@ final class GameLauncherModel: ObservableObject {
         let library = hostID.flatMap { LauncherPreferences.installLibrary(hostID: $0) }
         // A folder of the game's store, still listed by Sunlight.
         let chosenLibrary = can("install_library", game) && companion.libraries.contains { $0.path == library && $0.provider == key.provider } ? library : nil
-        perform(String(localized: "Couldn't install \(game.name)")) {
+        perform(.install(game.name)) {
             try await self.companion.install(key, library: chosenLibrary)
         } done: {
             self.showToast(String(localized: "Installing \(game.name) on \(self.hostLabel)"))
@@ -1112,7 +1121,9 @@ final class GameLauncherModel: ObservableObject {
                         // Steam can only cancel the update of an installed game by uninstalling it.
                         self.showToast(String(localized: "Cancelling this update would uninstall \(game.name). Pause or cancel it on the PC."))
                     } else {
-                        self.showToast(String(localized: "Couldn't cancel the installation of \(game.name): \(error.localizedDescription)"))
+                        self.present(HostFailure.classify(error, action: .cancelInstall(game.name), host: self.hostLabel), retry: {
+                            self.cancelInstall(game)
+                        })
                     }
                 }
             }
@@ -1130,7 +1141,7 @@ final class GameLauncherModel: ObservableObject {
     func pauseOrResume(_ game: LauncherGame) {
         guard let key = game.sunlightKey else { return }
         let paused = installState(of: game) == .paused
-        perform(String(localized: "Couldn't change the download of \(game.name)")) {
+        perform(paused ? .resumeDownload(game.name) : .pauseDownload(game.name)) {
             if paused {
                 try await self.companion.resume(key)
             } else {
@@ -1141,7 +1152,7 @@ final class GameLauncherModel: ObservableObject {
 
     func update(_ game: LauncherGame) {
         guard let key = game.sunlightKey else { return }
-        perform(String(localized: "Couldn't update \(game.name)")) {
+        perform(.update(game.name)) {
             try await self.companion.update(key)
         } done: {
             self.showToast(String(localized: "Updating \(game.name) on \(self.hostLabel)"))
@@ -1159,21 +1170,24 @@ final class GameLauncherModel: ObservableObject {
         alert.addButton(withTitle: String(localized: "Uninstall"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        perform(String(localized: "Couldn't uninstall \(game.name)")) {
+        perform(.uninstall(game.name)) {
             try await self.companion.uninstall(key)
         } done: {
             self.showToast(String(localized: "Uninstalling \(game.name) from \(self.hostLabel)"))
         }
     }
 
-    private func perform(_ failure: String, _ action: @escaping () async throws -> Void, done: (() -> Void)? = nil) {
+    /// Performs a Sunlight action of the user; a failure shows an alert with Sunlight's message, and Try Again.
+    private func perform(_ hostAction: HostAction, _ action: @escaping () async throws -> Void, done: (() -> Void)? = nil) {
         Task {
             do {
                 try await action()
                 await MainActor.run { done?() }
             } catch {
                 await MainActor.run {
-                    self.showToast("\(failure): \(error.localizedDescription)")
+                    self.present(HostFailure.classify(error, action: hostAction, host: self.hostLabel), retry: {
+                        self.perform(hostAction, action, done: done)
+                    })
                 }
             }
         }
@@ -1184,7 +1198,7 @@ final class GameLauncherModel: ObservableObject {
         if let app = game.app {
             onTogglePin?(app)
         } else if let key = game.sunlightKey, companion.has("marks") {
-            perform(String(localized: "Couldn't change \(game.name)")) {
+            perform(.change(game.name)) {
                 try await self.companion.setMark(favorite: !game.isPinned, key)
             }
         } else {
@@ -1199,7 +1213,7 @@ final class GameLauncherModel: ObservableObject {
             return
         }
         if let key = game.sunlightKey, companion.has("marks") {
-            perform(String(localized: "Couldn't change \(game.name)")) {
+            perform(.change(game.name)) {
                 try await self.companion.setMark(hidden: !game.isHidden, key)
             }
         } else {

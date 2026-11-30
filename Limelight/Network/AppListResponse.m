@@ -14,7 +14,7 @@
 @implementation AppListResponse {
     NSMutableSet* _appList;
 }
-@synthesize data, statusCode, statusMessage;
+@synthesize data, statusCode, statusMessage, diagnosis;
 
 static const char* TAG_APP = "App";
 static const char* TAG_APP_TITLE = "AppTitle";
@@ -29,6 +29,12 @@ static const char* TAG_APP_INSTALL_PATH = "AppInstallPath";
 }
 
 - (void) parseData {
+    self.statusCode = 0;
+    self.statusMessage = NSLocalizedString(@"Sunshine sent an invalid response", @"GameStream reply that isn't XML");
+    if (self.data.length == 0) {
+        Log(LOG_W, @"Empty reply instead of XML.");
+        return;
+    }
     xmlDocPtr docPtr = xmlParseMemory([self.data bytes], (int)[self.data length]);
     if (docPtr == NULL) {
         Log(LOG_W, @"An error occured trying to parse xml.");

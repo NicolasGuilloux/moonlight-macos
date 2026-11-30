@@ -10,6 +10,8 @@
 
 @interface AppListResponse : NSObject <Response>
 
+@property (nonatomic, strong) GameStreamDiagnosis* diagnosis;
+
 - (void)populateWithData:(NSData *)data;
 - (NSSet*) getAppList;
 - (BOOL) isStatusOk;

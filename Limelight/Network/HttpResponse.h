@@ -6,6 +6,8 @@
 //  Copyright (c) 2015 Moonlight Stream. All rights reserved.
 //
 
+@class GameStreamDiagnosis;
+
 static NSString* TAG_STATUS_CODE = @"status_code";
 static NSString* TAG_STATUS_MESSAGE = @"status_message";
 
@@ -17,9 +19,15 @@ static NSString* TAG_STATUS_MESSAGE = @"status_message";
 @property (nonatomic) NSString* statusMessage;
 @property (nonatomic) NSData* data;
 
+@optional
+/// What the request got back (HTTP status, transport error, body), set by HttpManager, to explain a failure.
+@property (nonatomic, strong) GameStreamDiagnosis* diagnosis;
+
 @end
 
 @interface HttpResponse : NSObject <Response>
+
+@property (nonatomic, strong) GameStreamDiagnosis* diagnosis;
 
 - (void) populateWithData:(NSData*)data;
 - (void) parseData;

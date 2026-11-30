@@ -39,6 +39,9 @@ xcrun swiftc -swift-version 5 -emit-library -Xlinker -bundle -module-name Sunlig
     "$ROOT/Limelight/macOS/Sunlight/SunlightPrompts.swift" \
     "$ROOT/Limelight/macOS/Sunlight/SunlightDownloads.swift" \
     "$ROOT/Limelight/macOS/Sunlight/SunlightStreamReadiness.swift" \
+    "$ROOT/Limelight/macOS/Sunlight/HostFailure.swift" \
+    "$ROOT/Limelight/macOS/Sunlight/GameStreamReply.swift" \
+    "$ROOT/Limelight/macOS/Sunlight/SunshineHealth.swift" \
     "$ROOT"/Tests/SunlightTests/*.swift \
     -o "$BUNDLE/Contents/MacOS/SunlightTests"
 

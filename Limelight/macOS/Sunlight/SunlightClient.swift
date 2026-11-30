@@ -379,6 +379,18 @@ final class SunlightClient {
         let _: Empty = try await send("POST", Self.gamePath(key) + "/stop")
     }
 
+    // MARK: Sunshine (`sunshine_restart`)
+
+    /// Sunshine's health, and whether Sunlight can restart it now.
+    func sunshineStatus() async throws -> SunshineStatus {
+        try await send("GET", "/v1/sunshine")
+    }
+
+    /// Restarts Sunshine: 202 `{"state": "restarting"}`; 409 `sunshine_busy` or `sunshine_restarting`; 501.
+    func restartSunshine() async throws -> SunshineStatus {
+        try await send("POST", "/v1/sunshine/restart")
+    }
+
     // MARK: Prompts
 
     /// The open prompts (`prompts`).

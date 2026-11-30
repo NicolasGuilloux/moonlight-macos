@@ -679,13 +679,23 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
 }
 
 - (void)closeWindowFromMainQueueWithMessage:(NSString *)message {
+    [self closeWindowFromMainQueueWithMessage:message reportingTo:nil];
+}
+
+/// Closes the window; `report` then tells the launcher why, which shows it over its own window.
+- (void)closeWindowFromMainQueueWithMessage:(NSString *)message reportingTo:(void (^)(id<AppsViewControllerDelegate> delegate, TemporaryApp *app))report {
     [self.hidSupport releaseAllModifierKeys];
     
     dispatch_async(dispatch_get_main_queue(), ^{
         [self uncaptureMouse];
 
         [self.delegate appDidQuit:self.app];
-        if (message != nil) {
+        if (report != nil) {
+            id<AppsViewControllerDelegate> delegate = self.delegate;
+            TemporaryApp *app = self.app;
+            [self.view.window close];
+            report(delegate, app);
+        } else if (message != nil) {
             [AlertPresenter displayAlert:NSAlertStyleWarning title:@"Connection Failed" message:message window:self.view.window completionHandler:^(NSModalResponse returnCode) {
                 [self.view.window close];
             }];
@@ -839,11 +849,30 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
 
 - (void)stageFailed:(const char *)stageName withError:(int)errorCode {
     Log(LOG_I, @"Stage %s failed: %ld", stageName, errorCode);
-    [self closeWindowFromMainQueueWithMessage:[NSString stringWithFormat:@"%s failed with error %d", stageName, errorCode]];
+    NSString *stage = [NSString stringWithUTF8String:stageName] ?: @"?";
+    NSString *message = [NSString stringWithFormat:@"%@ failed with error %d", stage, errorCode];
+    if (![self.delegate respondsToSelector:@selector(streamStage:didFailWithError:forApp:)]) {
+        [self closeWindowFromMainQueueWithMessage:message];
+        return;
+    }
+    [self closeWindowFromMainQueueWithMessage:message reportingTo:^(id<AppsViewControllerDelegate> delegate, TemporaryApp *app) {
+        [delegate streamStage:stage didFailWithError:errorCode forApp:app];
+    }];
 }
 
 - (void)launchFailed:(NSString *)message {
-    [self closeWindowFromMainQueueWithMessage:message];
+    // Never closes without a reason.
+    [self closeWindowFromMainQueueWithMessage:message.length > 0 ? message : NSLocalizedString(@"Sunshine sent an invalid response", @"GameStream reply that isn't XML")];
+}
+
+- (void)launchFailedWithDiagnosis:(GameStreamDiagnosis *)diagnosis {
+    if (![self.delegate respondsToSelector:@selector(streamLaunchDidFail:forApp:)]) {
+        [self launchFailed:diagnosis.summary];
+        return;
+    }
+    [self closeWindowFromMainQueueWithMessage:diagnosis.summary reportingTo:^(id<AppsViewControllerDelegate> delegate, TemporaryApp *app) {
+        [delegate streamLaunchDidFail:diagnosis forApp:app];
+    }];
 }
 
 - (void)rumble:(unsigned short)controllerNumber lowFreqMotor:(unsigned short)lowFreqMotor highFreqMotor:(unsigned short)highFreqMotor {

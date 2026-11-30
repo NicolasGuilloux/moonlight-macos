@@ -76,6 +76,8 @@ final class SunlightCompanion: ObservableObject {
     let downloads = SunlightDownloads()
     /// The questions providers ask, on servers with `prompts`.
     let prompts = SunlightPrompts()
+    /// Sunshine's health and its restart, on servers with `sunshine_restart`.
+    let sunshine = SunshineHealth()
 
     var onNotice: ((SunlightNotice) -> Void)?
     /// A game's artwork changed on the server.
@@ -456,6 +458,7 @@ final class SunlightCompanion: ObservableObject {
                     self.retryTimer?.invalidate()
                     self.watchWaitingDownloads()
                     self.prompts.attach(client, info: info)
+                    self.refreshSunshine()
                     self.openEventStream(client)
                 }
             } catch {
@@ -483,6 +486,7 @@ final class SunlightCompanion: ObservableObject {
         waitingTimer = nil
         client = nil
         prompts.detach()
+        sunshine.setEnabled(false)
         isTryingSunshine = false
     }
 
@@ -536,6 +540,7 @@ final class SunlightCompanion: ObservableObject {
                 if info != self.info {
                     self.info = info
                 }
+                self.refreshSunshine()
                 if info.has(SunlightPrompts.feature) != self.prompts.isEnabled {
                     self.prompts.attach(client, info: info)
                 } else {
@@ -1165,10 +1170,47 @@ final class SunlightCompanion: ObservableObject {
             } else {
                 refreshGame(ref.key)
             }
+        case .sunshineStatus(let status):
+            sunshine.apply(status)
+        case .sunshineRestarted(let restarted):
+            sunshine.apply(restarted)
         case .other(let ref):
             if let ref {
                 refreshGame(ref.key)
             }
         }
+    }
+
+    // MARK: Sunshine
+
+    /// Reads Sunshine's health, on servers with `sunshine_restart`.
+    func refreshSunshine() {
+        guard let client, has(SunshineHealth.feature) else {
+            sunshine.setEnabled(false)
+            return
+        }
+        sunshine.setEnabled(true)
+        let generation = generation
+        Task { [weak self] in
+            let result: Result<SunshineStatus, Error>
+            do {
+                result = .success(try await client.sunshineStatus())
+            } catch {
+                result = .failure(error)
+            }
+            await MainActor.run { [weak self] in
+                guard let self, self.generation == generation, self.client === client else { return }
+                self.sunshine.apply(result)
+            }
+        }
+    }
+
+    /// Asks Sunlight to restart Sunshine and waits until it's back.
+    @MainActor
+    func restartSunshine() async throws {
+        guard let client, has(SunshineHealth.feature) else {
+            throw SunlightError.api(status: 501, code: "not_supported", message: String(localized: "This version of Sunlight can't restart Sunshine."))
+        }
+        try await sunshine.performRestart(with: client)
     }
 }

@@ -101,6 +101,7 @@ final class GameLauncherPanel: NSObject {
         hostingView.translatesAutoresizingMaskIntoConstraints = false
         view = hostingView
         super.init()
+        model.alertWindow = { [weak hostingView] in hostingView?.window }
 
         observers.append(NotificationCenter.default.addObserver(forName: .steamGridDBArtworkDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.model.artwork.reload()
@@ -430,6 +431,7 @@ final class GameLauncherPanel: NSObject {
     }
 
     @objc func launchDidStart(for app: TemporaryApp) {
+        lastLaunch = launchContext(for: app)
         guard let id = gameID(for: app), model.game(id) != nil else { return }
         model.closePanels()
         withAnimation(.easeOut(duration: 0.2)) {
@@ -530,16 +532,20 @@ final class GameLauncherPanel: NSObject {
     }
 
     private var streamActivityKey: String?
+    /// The launch in progress, to say which failed and start it again.
+    var lastLaunch: LaunchContext?
 
     @objc func streamDidStart(for app: TemporaryApp) {
         let key = activityKey(for: app)
         streamActivityKey = key
         GameActivityStore.shared.streamDidStart(forKey: key)
+        model.isStreaming = true
     }
 
     @objc func streamDidEnd(for app: TemporaryApp) {
         GameActivityStore.shared.streamDidEnd(forKey: streamActivityKey ?? activityKey(for: app))
         streamActivityKey = nil
+        model.isStreaming = false
         if app === model.sunlightApp {
             model.rebuild()
         }
@@ -643,9 +649,12 @@ struct GameLauncherView: View {
                     .frame(width: size.width)
 
                 if model.status == nil, !model.settingsOpen, !model.pairingOpen, model.launch == nil {
-                    SunlightAttentionBanner(model: model, downloads: model.companion.downloads, prompts: model.companion.prompts)
-                        .padding(.top, LauncherTopBar.height + 10)
-                        .frame(width: size.width, alignment: .top)
+                    VStack(spacing: 10) {
+                        HostHealthBanner(model: model, health: model.companion.sunshine)
+                        SunlightAttentionBanner(model: model, downloads: model.companion.downloads, prompts: model.companion.prompts)
+                    }
+                    .padding(.top, LauncherTopBar.height + 10)
+                    .frame(width: size.width, alignment: .top)
                 }
 
                 if model.popover != nil {

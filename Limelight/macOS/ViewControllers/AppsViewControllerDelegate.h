@@ -9,6 +9,8 @@
 #import <Foundation/Foundation.h>
 #import "TemporaryApp.h"
 
+@class GameStreamDiagnosis;
+
 @protocol AppsViewControllerDelegate <NSObject>
 
 - (void)openApp:(TemporaryApp *)app;
@@ -28,5 +30,11 @@
 
 /// The stream's first frame is about to arrive. Called on the main queue.
 - (void)streamDidConnect;
+
+/// A GameStream request of the launch failed; the stream window closed. Called on the main queue.
+- (void)streamLaunchDidFail:(GameStreamDiagnosis *)diagnosis forApp:(TemporaryApp *)app;
+
+/// A connection stage failed, such as "RTSP handshake"; the stream window closed. Called on the main queue.
+- (void)streamStage:(NSString *)stageName didFailWithError:(int)errorCode forApp:(TemporaryApp *)app;
 
 @end

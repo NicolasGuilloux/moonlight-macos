@@ -51,6 +51,16 @@
         }
       }
     },
+    "%@ (line %@)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (ligne %2$@)"
+          }
+        }
+      }
+    },
     "%@ Is Offline" : {
       "localizations" : {
         "fr" : {
@@ -67,6 +77,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ n'est pas appairé"
+          }
+        }
+      }
+    },
+    "%@ didn't answer in time. Check that it's on and that Sunshine runs, then try again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n'a pas répondu à temps. Vérifiez qu'il est allumé et que Sunshine tourne, puis réessayez."
           }
         }
       }
@@ -191,6 +211,16 @@
         }
       }
     },
+    "%@ on %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sur %2$@"
+          }
+        }
+      }
+    },
     "%@ played" : {
       "localizations" : {
         "fr" : {
@@ -287,6 +317,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · 1 disponible"
+          }
+        }
+      }
+    },
+    "%@'s certificate changed, or Sunshine no longer accepts this Mac. Remove the PC, then pair it again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le certificat de %@ a changé, ou Sunshine n'accepte plus ce Mac. Supprimez le PC, puis appairez-le à nouveau."
           }
         }
       }
@@ -1041,6 +1081,26 @@
         }
       }
     },
+    "Body (%@ bytes): %@%@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corps (%1$@ octets) : %2$@%3$@"
+          }
+        }
+      }
+    },
+    "Body: empty" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corps : vide"
+          }
+        }
+      }
+    },
     "Bring the game to the front on the machine" : {
       "localizations" : {
         "fr" : {
@@ -1067,6 +1127,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cache"
+          }
+        }
+      }
+    },
+    "Can't Reach Sunlight" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight injoignable"
+          }
+        }
+      }
+    },
+    "Can't Reach the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PC injoignable"
+          }
+        }
+      }
+    },
+    "Can't connect to %@. Check that it's on, on the same network, and that Sunshine runs." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre %@. Vérifiez qu'il est allumé, sur le même réseau, et que Sunshine tourne."
+          }
+        }
+      }
+    },
+    "Can't reach Sunlight on %@: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre Sunlight sur %1$@ : %2$@"
           }
         }
       }
@@ -1131,6 +1231,16 @@
         }
       }
     },
+    "Cancelling the download of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annulation du téléchargement de %@"
+          }
+        }
+      }
+    },
     "Cancelling this update would uninstall %@. Pause or cancel it on the PC." : {
       "localizations" : {
         "fr" : {
@@ -1167,6 +1277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Catégories"
+          }
+        }
+      }
+    },
+    "Changing %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modification de %@"
           }
         }
       }
@@ -1461,6 +1581,16 @@
         }
       }
     },
+    "Connecting to the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion au PC"
+          }
+        }
+      }
+    },
     "Connecting…" : {
       "localizations" : {
         "fr" : {
@@ -1537,6 +1667,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manettes, pilotes et fenêtre du stream, pour chaque machine"
+          }
+        }
+      }
+    },
+    "Couldn't Load the Games" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste des jeux indisponible"
           }
         }
       }
@@ -1671,6 +1811,16 @@
         }
       }
     },
+    "Decoding error: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erreur de décodage : %@"
+          }
+        }
+      }
+    },
     "Default" : {
       "localizations" : {
         "fr" : {
@@ -1697,6 +1847,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bureau"
+          }
+        }
+      }
+    },
+    "Details" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détails"
+          }
+        }
+      }
+    },
+    "Details…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détails…"
           }
         }
       }
@@ -2201,6 +2371,16 @@
         }
       }
     },
+    "Game list" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste des jeux"
+          }
+        }
+      }
+    },
     "Game list not loaded yet" : {
       "localizations" : {
         "fr" : {
@@ -2311,6 +2491,16 @@
         }
       }
     },
+    "Games may not start on %@ until Sunshine is restarted." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les jeux risquent de ne pas démarrer sur %@ tant que Sunshine n'a pas redémarré."
+          }
+        }
+      }
+    },
     "Games started on the PC itself, as Sunlight reports them" : {
       "localizations" : {
         "fr" : {
@@ -2399,6 +2589,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les flux HDR utilisent le H.265."
+          }
+        }
+      }
+    },
+    "HTTP error %@ (%@). If it persists, restart Sunshine on the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erreur HTTP %1$@ (%2$@). Si cela persiste, redémarrez Sunshine sur le PC."
+          }
+        }
+      }
+    },
+    "HTTP status: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statut HTTP : %@"
+          }
+        }
+      }
+    },
+    "HTTP status: 401" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statut HTTP : 401"
           }
         }
       }
@@ -2573,6 +2793,16 @@
         }
       }
     },
+    "If this game was started from another device, quit it from that device." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si ce jeu a été lancé depuis un autre appareil, quittez-le depuis cet appareil."
+          }
+        }
+      }
+    },
     "Image" : {
       "localizations" : {
         "fr" : {
@@ -2589,6 +2819,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans Tous, les jeux que Sunlight peut installer sur le PC"
+          }
+        }
+      }
+    },
+    "Incomplete Response from Sunshine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponse incomplète de Sunshine"
           }
         }
       }
@@ -2719,6 +2959,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installé"
+          }
+        }
+      }
+    },
+    "Installing %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installation de %@"
           }
         }
       }
@@ -3133,6 +3383,16 @@
         }
       }
     },
+    "Missing: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manquant : %@"
+          }
+        }
+      }
+    },
     "Moonshine streams games from a PC running Sunshine or GeForce Experience on your network. If it isn't found automatically, add it by its IP address." : {
       "localizations" : {
         "fr" : {
@@ -3304,6 +3564,26 @@
         }
       }
     },
+    "Network error: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erreur réseau : %@"
+          }
+        }
+      }
+    },
+    "Network error: %@ %@ — %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erreur réseau : %1$@ %2$@ — %3$@"
+          }
+        }
+      }
+    },
     "Network latency: %u ms (± %u ms)" : {
       "localizations" : {
         "fr" : {
@@ -3464,6 +3744,16 @@
         }
       }
     },
+    "No stream is in progress. Sunshine stops for a few seconds, then starts again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun stream n'est en cours. Sunshine s'arrête quelques secondes, puis redémarre."
+          }
+        }
+      }
+    },
     "None" : {
       "localizations" : {
         "fr" : {
@@ -3544,6 +3834,16 @@
         }
       }
     },
+    "Not responding properly" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne répond pas correctement"
+          }
+        }
+      }
+    },
     "Not supported" : {
       "localizations" : {
         "fr" : {
@@ -3570,6 +3870,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "OK" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
           }
         }
       }
@@ -3834,6 +4144,16 @@
         }
       }
     },
+    "Pairing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appairage"
+          }
+        }
+      }
+    },
     "Pairing Cancelled" : {
       "localizations" : {
         "fr" : {
@@ -3850,6 +4170,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Échec de l'appairage"
+          }
+        }
+      }
+    },
+    "Pairing Problem" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problème d'appairage"
+          }
+        }
+      }
+    },
+    "Pairing Problem with Sunlight" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problème d'appairage avec Sunlight"
           }
         }
       }
@@ -3920,6 +4260,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En pause"
+          }
+        }
+      }
+    },
+    "Pausing the download of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise en pause du téléchargement de %@"
           }
         }
       }
@@ -4134,6 +4484,16 @@
         }
       }
     },
+    "Quitting %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter %@"
+          }
+        }
+      }
+    },
     "Read More" : {
       "localizations" : {
         "fr" : {
@@ -4250,6 +4610,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchronisation et affichage des jeux"
+          }
+        }
+      }
+    },
+    "Relaunch %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relancer %@"
           }
         }
       }
@@ -4374,6 +4744,16 @@
         }
       }
     },
+    "Request: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requête : %@"
+          }
+        }
+      }
+    },
     "Reset" : {
       "localizations" : {
         "fr" : {
@@ -4444,6 +4824,96 @@
         }
       }
     },
+    "Restart" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer"
+          }
+        }
+      }
+    },
+    "Restart Sunshine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer Sunshine"
+          }
+        }
+      }
+    },
+    "Restart Sunshine on %@?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer Sunshine sur %@ ?"
+          }
+        }
+      }
+    },
+    "Restart Sunshine on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer Sunshine sur le PC"
+          }
+        }
+      }
+    },
+    "Restart Sunshine: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer Sunshine : %@"
+          }
+        }
+      }
+    },
+    "Restarting Sunshine" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrage de Sunshine"
+          }
+        }
+      }
+    },
+    "Restarting Sunshine…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrage de Sunshine…"
+          }
+        }
+      }
+    },
+    "Restarting…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrage…"
+          }
+        }
+      }
+    },
+    "Restart…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer…"
+          }
+        }
+      }
+    },
     "Resume" : {
       "localizations" : {
         "fr" : {
@@ -4480,6 +4950,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reprendre la diffusion"
+          }
+        }
+      }
+    },
+    "Resuming %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprise de %@"
+          }
+        }
+      }
+    },
+    "Resuming the download of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprise du téléchargement de %@"
           }
         }
       }
@@ -4944,12 +5434,42 @@
         }
       }
     },
+    "Something Went Wrong" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une erreur s'est produite"
+          }
+        }
+      }
+    },
     "Sort games" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trier les jeux"
+          }
+        }
+      }
+    },
+    "Stage: %@\nError: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étape : %1$@\nErreur : %2$@"
+          }
+        }
+      }
+    },
+    "Start %@ again on %@?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relancer %1$@ sur %2$@ ?"
           }
         }
       }
@@ -5117,6 +5637,26 @@
         }
       }
     },
+    "Stopped" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêté"
+          }
+        }
+      }
+    },
+    "Stopping %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêt de %@"
+          }
+        }
+      }
+    },
     "Stores" : {
       "localizations" : {
         "fr" : {
@@ -5147,6 +5687,16 @@
         }
       }
     },
+    "Streaming %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stream de %@"
+          }
+        }
+      }
+    },
     "Streaming settings" : {
       "localizations" : {
         "fr" : {
@@ -5163,6 +5713,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sunlight demande"
+          }
+        }
+      }
+    },
+    "Sunlight Refused the Action" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight a refusé l'action"
           }
         }
       }
@@ -5237,6 +5797,26 @@
         }
       }
     },
+    "Sunlight can't restart Sunshine right now." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight ne peut pas redémarrer Sunshine pour le moment."
+          }
+        }
+      }
+    },
+    "Sunlight code: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code Sunlight : %@"
+          }
+        }
+      }
+    },
     "Sunlight doesn't recognize this Mac any more. Pair again." : {
       "localizations" : {
         "fr" : {
@@ -5277,6 +5857,16 @@
         }
       }
     },
+    "Sunlight restarts Sunshine on %@. Games can start again once it's back." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight redémarre Sunshine sur %@. Les jeux pourront être lancés dès son retour."
+          }
+        }
+      }
+    },
     "Sunlight runs on %@. Pair with it to see the games you own, install them in the background and follow their downloads." : {
       "localizations" : {
         "fr" : {
@@ -5293,6 +5883,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sunlight a envoyé une réponse que cette version ne sait pas lire."
+          }
+        }
+      }
+    },
+    "Sunlight sent an answer this version can't read. Update Moonshine or Sunlight." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight a envoyé une réponse que cette version ne sait pas lire. Mettez à jour Moonshine ou Sunlight."
           }
         }
       }
@@ -5317,12 +5917,162 @@
         }
       }
     },
+    "Sunshine Isn't Responding Properly" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine ne répond plus correctement"
+          }
+        }
+      }
+    },
+    "Sunshine Isn't Running" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine est arrêté"
+          }
+        }
+      }
+    },
+    "Sunshine Refused the Request" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine a refusé la demande"
+          }
+        }
+      }
+    },
+    "Sunshine Restarted" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine a redémarré"
+          }
+        }
+      }
+    },
+    "Sunshine Returned an Error" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine a renvoyé une erreur"
+          }
+        }
+      }
+    },
+    "Sunshine Sent an Invalid Response" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine a renvoyé une réponse invalide"
+          }
+        }
+      }
+    },
+    "Sunshine answered with error %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine a répondu par l'erreur %@."
+          }
+        }
+      }
+    },
+    "Sunshine answered without what's needed to go on. Try again; if it persists, restart Sunshine on the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine a répondu sans ce qu'il faut pour continuer. Réessayez ; si cela persiste, redémarrez Sunshine sur le PC."
+          }
+        }
+      }
+    },
+    "Sunshine answered: “%@” (code %@)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine a répondu : « %1$@ » (code %2$@)."
+          }
+        }
+      }
+    },
+    "Sunshine can't restart while this Mac streams." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine ne peut pas redémarrer pendant un stream depuis ce Mac."
+          }
+        }
+      }
+    },
+    "Sunshine didn't restart." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine n'a pas redémarré."
+          }
+        }
+      }
+    },
+    "Sunshine is restarting…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine redémarre…"
+          }
+        }
+      }
+    },
+    "Sunshine isn't back after the restart. Check the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine n'est pas revenu après le redémarrage. Vérifiez le PC."
+          }
+        }
+      }
+    },
     "Sunshine no longer accepts this Mac's pairing with Sunlight. Pair with Sunlight using a PIN." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sunshine n'accepte plus l'appairage de ce Mac avec Sunlight. Appairez Sunlight avec un code PIN."
+          }
+        }
+      }
+    },
+    "Sunshine restarted" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine a redémarré"
+          }
+        }
+      }
+    },
+    "Sunshine sent an invalid response" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunshine a renvoyé une réponse invalide"
           }
         }
       }
@@ -5397,6 +6147,26 @@
         }
       }
     },
+    "The Game Is Still Running" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu tourne toujours"
+          }
+        }
+      }
+    },
+    "The PC Isn't Responding" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le PC ne répond pas"
+          }
+        }
+      }
+    },
     "The PC's certificate changed during pairing. Try again." : {
       "localizations" : {
         "fr" : {
@@ -5443,6 +6213,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le code n'a pas été approuvé à temps, ou il a été refusé sur le PC."
+          }
+        }
+      }
+    },
+    "The Stream Couldn't Connect" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La connexion au stream a échoué"
+          }
+        }
+      }
+    },
+    "The certificate doesn't match the pinned one." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le certificat ne correspond pas à celui enregistré."
           }
         }
       }
@@ -5607,6 +6397,16 @@
         }
       }
     },
+    "The “%@” step failed (error %@). Check the network and the PC's firewall, then try again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'étape « %1$@ » a échoué (erreur %2$@). Vérifiez le réseau et le pare-feu du PC, puis réessayez."
+          }
+        }
+      }
+    },
     "The ⌃⌥⇧ shortcuts are the same as in Moonlight for Windows and Linux. Other keys and shortcuts are sent to the host. Release the mouse and keyboard with ⌃⌥ to use other Mac shortcuts." : {
       "localizations" : {
         "fr" : {
@@ -5633,6 +6433,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce Mac est appairé avec Sunlight. Les jeux à installer sur %@ apparaissent maintenant dans la bibliothèque."
+          }
+        }
+      }
+    },
+    "This Mac isn't paired with %@. Pair it, then try again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n'est pas appairé avec %@. Appairez-le, puis réessayez."
           }
         }
       }
@@ -5667,12 +6477,32 @@
         }
       }
     },
+    "This is a bug in Sunshine on the PC: restart Sunshine (or the PC), then try again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C'est un bug de Sunshine sur le PC : redémarrez Sunshine (ou le PC) puis réessayez."
+          }
+        }
+      }
+    },
     "This question was closed: %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cette question a été fermée : %@"
+          }
+        }
+      }
+    },
+    "This version of Sunlight can't restart Sunshine." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette version de Sunlight ne sait pas redémarrer Sunshine."
           }
         }
       }
@@ -5788,12 +6618,32 @@
         }
       }
     },
+    "Uninstalling %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désinstallation de %@"
+          }
+        }
+      }
+    },
     "Uninstalling %@ from %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Désinstallation de %1$@ de %2$@"
+          }
+        }
+      }
+    },
+    "Unknown" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inconnu"
           }
         }
       }
@@ -5824,6 +6674,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ne plus épingler le jeu"
+          }
+        }
+      }
+    },
+    "Unreadable Response from Sunlight" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponse illisible de Sunlight"
           }
         }
       }
@@ -5884,6 +6744,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mises à jour"
+          }
+        }
+      }
+    },
+    "Updating %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise à jour de %@"
           }
         }
       }
@@ -6228,12 +7098,42 @@
         }
       }
     },
+    "Working" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonctionne"
+          }
+        }
+      }
+    },
+    "XML error: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erreur XML : %@"
+          }
+        }
+      }
+    },
     "You'll need to pair with it again to stream from it." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vous devrez l'appairer à nouveau pour diffuser depuis cet hôte."
+          }
+        }
+      }
+    },
+    "empty body" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "corps vide"
           }
         }
       }
@@ -6248,12 +7148,42 @@
         }
       }
     },
+    "not XML" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pas du XML"
+          }
+        }
+      }
+    },
     "started %@ ago" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "lancé depuis %@"
+          }
+        }
+      }
+    },
+    "the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le PC"
+          }
+        }
+      }
+    },
+    "the body isn't XML" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le corps n'est pas du XML"
           }
         }
       }

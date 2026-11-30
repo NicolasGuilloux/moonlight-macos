@@ -10,6 +10,7 @@
 #import "HttpRequest.h"
 #import "CryptoManager.h"
 #import "TemporaryApp.h"
+#import "Moonlight-Swift.h"
 
 #include <libxml2/libxml/xmlreader.h>
 #include <string.h>
@@ -33,6 +34,7 @@
     dispatch_semaphore_t _requestLock;
     
     NSError* _error;
+    GameStreamDiagnosis* _diagnosis;
 }
 
 static const NSString* HTTP_PORT = @"47989";
@@ -79,6 +81,8 @@ static const NSString* HTTPS_PORT = @"47984";
 
     [_respData setLength:0];
     _error = nil;
+    _requestResp = nil;
+    _diagnosis = nil;
     
     Log(LOG_D, @"Making Request: %@", request);
     __weak typeof(self) weakSelf = self;
@@ -104,6 +108,11 @@ static const NSString* HTTPS_PORT = @"47984";
                 }
             }
         }
+        // What came back, to explain a failure: the HTTP status, the error, the body as parsed.
+        strongSelf->_diagnosis = [GameStreamDiagnosis captureWithUrl:request.request.URL
+                                                                data:(error == nil ? (strongSelf->_requestResp ?: [NSData data]) : nil)
+                                                            response:response
+                                                               error:error];
         
         dispatch_semaphore_signal(strongSelf->_requestLock);
     }] resume];
@@ -112,8 +121,12 @@ static const NSString* HTTPS_PORT = @"47984";
     [_urlSession finishTasksAndInvalidate];
     _urlSession = nil;
 
+    if (request.response && [request.response respondsToSelector:@selector(setDiagnosis:)]) {
+        request.response.diagnosis = _diagnosis;
+    }
+
     if (!_error && request.response) {
-        [request.response populateWithData:_requestResp];
+        [request.response populateWithData:_requestResp ?: [NSData data]];
         
         // If the fallback error code was detected, issue the fallback request
         if (request.response.statusCode == request.fallbackError && request.fallbackRequest != NULL) {
@@ -137,6 +150,11 @@ static const NSString* HTTPS_PORT = @"47984";
             request.fallbackError = 0;
             request.fallbackRequest = NULL;
             [self executeRequestSynchronously:request];
+        }
+        else if (request.response) {
+            // No fallback: the certificate isn't the paired one. Said instead of nothing.
+            request.response.statusCode = [_error code];
+            request.response.statusMessage = [_error localizedDescription];
         }
     }
     else if (_error && request.response) {

@@ -16,6 +16,7 @@
 #import "HttpResponse.h"
 #import "HttpRequest.h"
 #import "IdManager.h"
+#import "Moonlight-Swift.h"
 
 @implementation StreamManager {
     StreamConfiguration* _config;
@@ -51,17 +52,22 @@
     NSString* gfeVersion = [serverInfoResp getStringTag:@"GfeVersion"];
     NSString* serverState = [serverInfoResp getStringTag:@"state"];
     if (![serverInfoResp isStatusOk]) {
-        [_callbacks launchFailed:serverInfoResp.statusMessage];
+        [self failLaunch:serverInfoResp missing:nil message:serverInfoResp.statusMessage];
         return;
     }
     else if (pairStatus == NULL || appversion == NULL || serverState == NULL) {
-        [_callbacks launchFailed:@"Failed to connect to PC"];
+        [self failLaunch:serverInfoResp missing:@"PairStatus, appversion, state" message:@"Failed to connect to PC"];
         return;
     }
     
     if (![pairStatus isEqualToString:@"1"]) {
         // Not paired
-        [_callbacks launchFailed:@"Device not paired to PC"];
+        Log(LOG_E, @"Launch failed: device not paired");
+        if ([_callbacks respondsToSelector:@selector(launchFailedWithDiagnosis:)]) {
+            [_callbacks launchFailedWithDiagnosis:[GameStreamDiagnosis notPaired:serverInfoResp.diagnosis]];
+        } else {
+            [_callbacks launchFailed:@"Device not paired to PC"];
+        }
         return;
     }
     
@@ -106,17 +112,26 @@
     _callbacks = nil;
 }
 
+/// Tells why the launch stopped, never without a reason: Sunshine's empty or malformed replies have no status message.
+- (void) failLaunch:(HttpResponse*)response missing:(NSString*)missing message:(NSString*)message {
+    GameStreamDiagnosis* diagnosis = [GameStreamDiagnosis failureOf:response.diagnosis request:@"" missing:missing];
+    Log(LOG_E, @"Launch failed: %@ (%@)", message, diagnosis.summary);
+    if ([_callbacks respondsToSelector:@selector(launchFailedWithDiagnosis:)]) {
+        [_callbacks launchFailedWithDiagnosis:diagnosis];
+    } else {
+        [_callbacks launchFailed:message.length > 0 ? message : diagnosis.summary];
+    }
+}
+
 - (BOOL) launchApp:(HttpManager*)hMan {
     HttpResponse* launchResp = [[HttpResponse alloc] init];
     [hMan executeRequestSynchronously:[HttpRequest requestForResponse:launchResp withUrlRequest:[hMan newLaunchRequest:_config]]];
     NSString *gameSession = [launchResp getStringTag:@"gamesession"];
     if (![launchResp isStatusOk]) {
-        [_callbacks launchFailed:launchResp.statusMessage];
-        Log(LOG_E, @"Failed Launch Response: %@", launchResp.statusMessage);
+        [self failLaunch:launchResp missing:nil message:launchResp.statusMessage];
         return FALSE;
     } else if (gameSession == NULL || [gameSession isEqualToString:@"0"]) {
-        [_callbacks launchFailed:@"Failed to launch app"];
-        Log(LOG_E, @"Failed to parse game session");
+        [self failLaunch:launchResp missing:@"gamesession" message:@"Failed to launch app"];
         return FALSE;
     }
     
@@ -128,12 +143,10 @@
     [hMan executeRequestSynchronously:[HttpRequest requestForResponse:resumeResp withUrlRequest:[hMan newResumeRequest:_config]]];
     NSString* resume = [resumeResp getStringTag:@"resume"];
     if (![resumeResp isStatusOk]) {
-        [_callbacks launchFailed:resumeResp.statusMessage];
-        Log(LOG_E, @"Failed Resume Response: %@", resumeResp.statusMessage);
+        [self failLaunch:resumeResp missing:nil message:resumeResp.statusMessage];
         return FALSE;
     } else if (resume == NULL || [resume isEqualToString:@"0"]) {
-        [_callbacks launchFailed:@"Failed to resume app"];
-        Log(LOG_E, @"Failed to parse resume response");
+        [self failLaunch:resumeResp missing:@"resume" message:@"Failed to resume app"];
         return FALSE;
     }
     

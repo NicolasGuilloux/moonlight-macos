@@ -174,6 +174,7 @@ private struct CurrentHostDetails: View {
                         .lineLimit(1)
                 }
             }
+            SunshineHealthRow(model: model, health: companion.sunshine)
             row(String(localized: "Games"), gamesText)
 
             VStack(alignment: .leading, spacing: 6) {

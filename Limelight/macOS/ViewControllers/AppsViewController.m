@@ -50,6 +50,8 @@
 // Loading the host's games: shown in place of the launcher while there are none to show.
 @property (nonatomic) BOOL loadingApps;
 @property (nonatomic) BOOL loadFailed;
+/// The game list couldn't be read though the PC answered (Sunshine's malformed reply, a status code…).
+@property (nonatomic) BOOL gameListBroken;
 @property (nonatomic) BOOL loadedApps;
 @property (nonatomic) State lastHostState;
 
@@ -330,6 +332,7 @@
         HttpRequest *quitRequest = [HttpRequest requestForResponse:quitResponse withUrlRequest:[hMan newQuitAppRequest]];
 
         [hMan executeRequestSynchronously:quitRequest];
+        GameStreamDiagnosis *failure = quitResponse.statusCode == 200 ? nil : [GameStreamDiagnosis failureOf:quitResponse.diagnosis request:@"/cancel" missing:nil];
         if (quitResponse.statusCode == 200) {
             ServerInfoResponse *serverInfoResp = [[ServerInfoResponse alloc] init];
             [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:NO] fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
@@ -338,13 +341,19 @@
                 // really quit if another client tries to kill your app. We'll patch the response
                 // to look like the old error in that case, so the UI behaves.
                 quitResponse.statusCode = 599;
+                failure = [serverInfoResp isStatusOk] ? [GameStreamDiagnosis quitRefused:quitResponse.diagnosis]
+                                                      : [GameStreamDiagnosis failureOf:serverInfoResp.diagnosis request:@"/serverinfo" missing:nil];
             }
         }
 
         dispatch_async(dispatch_get_main_queue(), ^{
             // If it fails, display an error and stop the current operation
             if (quitResponse.statusCode != 200) {
-                [AlertPresenter displayAlert:NSAlertStyleWarning title:NSLocalizedString(@"Failed to quit app", @"Quit error") message:NSLocalizedString(@"If this app was started by another device, you'll need to quit from that device.", @"Quit error") window:self.view.window completionHandler:nil];
+                // Why: Sunshine's reply, the network, or a game started from another device.
+                __weak typeof(self) weakSelf = self;
+                [self.launcherPanel quitDidFail:failure ?: [GameStreamDiagnosis quitRefused:quitResponse.diagnosis] app:app retry:^{
+                    [weakSelf quitApp:app completion:nil];
+                }];
                 if (completion != nil) {
                     completion(NO);
                 }
@@ -373,6 +382,14 @@
 
 - (void)streamDidConnect {
     [self.launcherPanel launchDidConnect];
+}
+
+- (void)streamLaunchDidFail:(GameStreamDiagnosis *)diagnosis forApp:(TemporaryApp *)app {
+    [self.launcherPanel launchDidFail:diagnosis app:app];
+}
+
+- (void)streamStage:(NSString *)stageName didFailWithError:(int)errorCode forApp:(TemporaryApp *)app {
+    [self.launcherPanel streamStageDidFail:stageName code:errorCode app:app];
 }
 
 
@@ -586,6 +603,8 @@
                                          primary:^{ [weakSelf.hostsVC pairHost:host]; }
                                   secondaryTitle:nil
                                        secondary:nil];
+    } else if (self.gameListBroken && host.state != StateOffline && !self.loadingApps) {
+        [self.launcherPanel showGameListFailureStatus];
     } else if (self.loadingApps) {
         [self.launcherPanel showStatusWithSymbol:@""
                                            title:NSLocalizedString(@"Loading Games…", @"Launcher status")
@@ -641,13 +660,25 @@
         AppListResponse* appListResp = [ConnectionHelper getAppListForHostWithHostIP:host.activeAddress serverCert:host.serverCert uniqueID:uniqueId];
         
         if (appListResp == nil || ![appListResp isStatusOk] || [appListResp getAppList] == nil) {
-            Log(LOG_W, @"Failed to get applist: %@", appListResp.statusMessage);
+            GameStreamDiagnosis *failure = [GameStreamDiagnosis failureOf:appListResp.diagnosis request:@"/applist" missing:@"App"];
+            Log(LOG_W, @"Failed to get applist: %@ (%@)", appListResp.statusMessage, failure.summary);
             dispatch_async(dispatch_get_main_queue(), ^{
-                // The launcher says the host is offline, and tries again when discovery finds it.
                 self.loadingApps = NO;
                 self.loadFailed = YES;
-                host.state = StateOffline;
-                self.lastHostState = StateOffline;
+                if (failure.isOffline) {
+                    // The launcher says the host is offline, and tries again when discovery finds it.
+                    self.gameListBroken = NO;
+                    [self.launcherPanel setGameListFailure:nil retry:nil];
+                    host.state = StateOffline;
+                    self.lastHostState = StateOffline;
+                } else {
+                    // The PC answers but its game list is broken: said, over the games already known.
+                    __weak typeof(self) weakSelf = self;
+                    self.gameListBroken = YES;
+                    [self.launcherPanel setGameListFailure:failure retry:^{
+                        [weakSelf retryLoadingApps];
+                    }];
+                }
                 [self hostsDidChange];
             });
         } else {
@@ -659,6 +690,8 @@
             dispatch_async(dispatch_get_main_queue(), ^{
                 self.loadingApps = NO;
                 self.loadFailed = NO;
+                self.gameListBroken = NO;
+                [self.launcherPanel setGameListFailure:nil retry:nil];
                 self.loadedApps = YES;
                 [self displayApps];
                 if (!self.isStreaming) {
