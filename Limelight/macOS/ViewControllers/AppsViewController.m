@@ -124,6 +124,16 @@
         }
         [weakSelf.launcherPanel refreshCompanion];
     };
+    self.launcherPanel.onSunlightGameEnded = ^{
+        // Sunshine sees Sunlight's app exit a moment after the game ends.
+        for (NSNumber *delay in @[@2, @6]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (weakSelf.host != nil && !weakSelf.isStreaming) {
+                    [weakSelf updateRunningAppState];
+                }
+            });
+        }
+    };
     self.launcherPanel.onShowHiddenGames = ^(BOOL show) {
         weakSelf.host.showHiddenApps = show;
         [weakSelf reloadAppList];

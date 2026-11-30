@@ -87,6 +87,9 @@ final class GameLauncherPanel: NSObject {
     /// After the panels over the launcher closed, so the keyboard focus can go back to the launcher.
     @objc var onPanelClosed: (() -> Void)?
 
+    /// A game of the Sunlight companion ended (from here, another device or the PC).
+    @objc var onSunlightGameEnded: (() -> Void)?
+
     private var observers: [NSObjectProtocol] = []
     private var cancellables: Set<AnyCancellable> = []
     private var keyMonitor: Any?
@@ -135,6 +138,16 @@ final class GameLauncherPanel: NSObject {
         model.companion.onNotice = { [weak self] notice in
             self?.show(notice)
         }
+
+        // A Sunlight game that ends also ends Sunlight's app in Sunshine, which the launcher otherwise reads
+        // again only when its window becomes key: after a stream, that's before the app exits.
+        model.companion.$sessions
+            .map { Set($0.filter { $0.value.isActive }.keys) }
+            .removeDuplicates()
+            .scan((Set<String>(), Set<String>())) { ($0.1, $1) }
+            .filter { !$0.0.subtracting($0.1).isEmpty }
+            .sink { [weak self] _ in self?.onSunlightGameEnded?() }
+            .store(in: &cancellables)
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.handleKey(event) ?? event
