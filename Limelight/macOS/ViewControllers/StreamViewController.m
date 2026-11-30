@@ -205,6 +205,12 @@
     if ([self handleStreamShortcut:event]) {
         return;
     }
+    // Return is Show Stream on the loading screen, when it offers it.
+    if (!self.isStreamRevealed && (event.keyCode == kVK_Return || event.keyCode == kVK_ANSI_KeypadEnter)
+        && (event.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagCommand)) == 0) {
+        (void)[self.loadingScreen showStreamIfOffered];
+        return;
+    }
     [self.hidSupport keyDown:event];
 }
 

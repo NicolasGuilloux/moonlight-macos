@@ -1096,6 +1096,7 @@ final class SunlightCompanion: ObservableObject {
                 merged.ready = true
                 merged.readyAt = session.readyAt ?? merged.readyAt
                 merged.readyReason = session.readyReason
+                merged.detection = session.detection ?? merged.detection
                 merged.state = session.state ?? merged.state
                 sessions[session.id] = merged
             }

@@ -2031,6 +2031,16 @@
         }
       }
     },
+    "Full screen window detected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fenêtre plein écran détectée"
+          }
+        }
+      }
+    },
     "Full support" : {
       "localizations" : {
         "fr" : {
@@ -2061,6 +2071,16 @@
         }
       }
     },
+    "Game detected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeu détecté"
+          }
+        }
+      }
+    },
     "Game list not loaded yet" : {
       "localizations" : {
         "fr" : {
@@ -2087,6 +2107,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Liste synchronisée à l'instant"
+          }
+        }
+      }
+    },
+    "Game not detected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeu non détecté"
+          }
+        }
+      }
+    },
+    "Game screen detected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran du jeu détecté"
+          }
+        }
+      }
+    },
+    "Game signal detected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal du jeu détecté"
+          }
+        }
+      }
+    },
+    "Game signal detected in its log" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal du jeu détecté dans son journal"
+          }
+        }
+      }
+    },
+    "Game stopped" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeu arrêté"
+          }
+        }
+      }
+    },
+    "Game window detected" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fenêtre du jeu détectée"
           }
         }
       }
@@ -4554,6 +4634,16 @@
         }
       }
     },
+    "Show Stream" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le stream"
+          }
+        }
+      }
+    },
     "Show games available to install" : {
       "localizations" : {
         "fr" : {
@@ -4977,6 +5067,16 @@
         }
       }
     },
+    "Sunlight hasn't said the game is ready yet." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight n'a pas encore signalé que le jeu est prêt."
+          }
+        }
+      }
+    },
     "Sunlight isn't connected." : {
       "localizations" : {
         "fr" : {
@@ -5177,6 +5277,26 @@
         }
       }
     },
+    "The game stopped on the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu s'est arrêté sur le PC."
+          }
+        }
+      }
+    },
+    "The game wasn't detected in full screen." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu n'a pas été détecté en plein écran."
+          }
+        }
+      }
+    },
     "The game's description, genres and developer will appear here in a future version." : {
       "localizations" : {
         "fr" : {
@@ -5307,6 +5427,16 @@
         }
       }
     },
+    "This Sunlight can't tell when the game is on screen. Update Sunlight on the PC to show it automatically." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Sunlight ne sait pas dire quand le jeu est à l'écran. Mettez à jour Sunlight sur le PC pour l'afficher automatiquement."
+          }
+        }
+      }
+    },
     "This address isn't valid." : {
       "localizations" : {
         "fr" : {
@@ -5333,6 +5463,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trop d'appareils attendent d'être appairés. Approuvez-les ou refusez-les sur le PC, puis réessayez."
+          }
+        }
+      }
+    },
+    "Tried: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détections essayées : %@"
           }
         }
       }
@@ -5877,12 +6017,52 @@
         }
       }
     },
+    "command" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "commande"
+          }
+        }
+      }
+    },
+    "full screen" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "plein écran"
+          }
+        }
+      }
+    },
+    "image" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "image"
+          }
+        }
+      }
+    },
     "less than a minute" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "moins d'une minute"
+          }
+        }
+      }
+    },
+    "log" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "journal"
           }
         }
       }
@@ -5913,6 +6093,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "version %@"
+          }
+        }
+      }
+    },
+    "window" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fenêtre"
           }
         }
       }

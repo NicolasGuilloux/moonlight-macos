@@ -19,12 +19,18 @@ final class StreamReadinessTests: XCTestCase {
 
     private typealias T = StreamRevealTiming
 
+    /// Sunlight games never show on a timer: not even after an hour.
+    private func assertNoTimedReveal(_ state: StreamReadiness, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertNil(state.revealDate, file: file, line: line)
+        XCTAssertFalse(state.shouldReveal(at: at(3600)), file: file, line: line)
+    }
+
     // MARK: Mode
 
     func testModeFollowsTheStreamAndTheServerFeatures() {
         XCTAssertEqual(StreamReadiness.mode(sunlightGame: false, desktop: false, resume: false, serverHasGameReady: true), .firstFrame)
         XCTAssertEqual(StreamReadiness.mode(sunlightGame: true, desktop: false, resume: false, serverHasGameReady: true), .gameReady)
-        XCTAssertEqual(StreamReadiness.mode(sunlightGame: true, desktop: false, resume: false, serverHasGameReady: false), .afterStart)
+        XCTAssertEqual(StreamReadiness.mode(sunlightGame: true, desktop: false, resume: false, serverHasGameReady: false), .noDetection)
         // The desktop shows at once, and a game already on screen too.
         XCTAssertEqual(StreamReadiness.mode(sunlightGame: true, desktop: true, resume: false, serverHasGameReady: true), .firstFrame)
         XCTAssertEqual(StreamReadiness.mode(sunlightGame: true, desktop: false, resume: true, serverHasGameReady: false), .firstFrame)
@@ -39,7 +45,14 @@ final class StreamReadinessTests: XCTestCase {
         XCTAssertFalse(StreamReadiness.isResume(session(state: "starting"), serverHasGameReady: false))
     }
 
-    // MARK: First frame (Sunshine apps, the desktop, resume)
+    func testDetectionReasons() {
+        for reason in ["fullscreen", "window", "image", "log", "command", "immediate", "a-future-probe", nil] {
+            XCTAssertTrue(StreamReadiness.isDetection(reason), "\(reason ?? "nil")")
+        }
+        XCTAssertFalse(StreamReadiness.isDetection("timeout"))
+    }
+
+    // MARK: First frame (Sunshine apps, the desktop, resume): unchanged
 
     func testFirstFrameModeRevealsAfterTheGrace() {
         var state = StreamReadiness(mode: .firstFrame)
@@ -53,28 +66,30 @@ final class StreamReadinessTests: XCTestCase {
         XCTAssertEqual(state.revealDate, at(3 + T.firstFrameGrace))
         XCTAssertFalse(state.shouldReveal(at: at(3.1)))
         XCTAssertTrue(state.shouldReveal(at: at(3 + T.firstFrameGrace)))
+        XCTAssertNil(state.offer(at: at(3)))
     }
 
     func testFirstFrameModeIgnoresGameSignals() {
         var state = StreamReadiness(mode: .firstFrame)
         state.firstFrame(at: at(3))
-        state.session(session(state: "running"), at: at(4))
+        state.session(session(state: "running", ready: true, reason: "timeout"), at: at(4))
         XCTAssertEqual(state.phase, .starting)
         XCTAssertEqual(state.revealDate, at(3 + T.firstFrameGrace))
     }
 
-    func testNothingShowsWithoutAFrame() {
-        for mode in [StreamRevealMode.firstFrame, .gameReady, .afterStart] {
+    func testNothingShowsOrIsOfferedWithoutAFrame() {
+        for mode in [StreamRevealMode.firstFrame, .gameReady, .noDetection] {
             var state = StreamReadiness(mode: mode)
             state.connected(at: at(1))
             state.gameReady(at: at(2), reason: "fullscreen")
             XCTAssertFalse(state.shouldReveal(at: at(600)), "\(mode)")
+            XCTAssertNil(state.offer(at: at(600)), "\(mode)")
         }
     }
 
-    // MARK: Sunlight with game_ready
+    // MARK: Sunlight with game_ready: a detection only
 
-    func testReadyEventReveals() {
+    func testDetectionReveals() {
         var state = StreamReadiness(mode: .gameReady)
         XCTAssertTrue(state.waitsForGame)
         state.connected(at: at(2))
@@ -82,15 +97,25 @@ final class StreamReadinessTests: XCTestCase {
         XCTAssertEqual(state.phase, .starting)
         state.gameStarted(at: at(6))
         XCTAssertEqual(state.phase, .finishing)
-        // game.started alone never reveals with game_ready: only the cap would.
-        XCTAssertEqual(state.revealDate, at(4 + T.readyCap))
-        XCTAssertFalse(state.shouldReveal(at: at(40)))
+        // game.started, frames and time never reveal.
+        assertNoTimedReveal(state)
         state.gameReady(at: at(41), reason: "fullscreen")
         XCTAssertTrue(state.shouldReveal(at: at(41)))
         XCTAssertEqual(state.readyReason, "fullscreen")
+        XCTAssertNil(state.offer(at: at(41)))
     }
 
-    func testReadyBeforeTheFirstFrameWaitsForItAndTheGrace() {
+    func testCustomProbesAndUnknownReasonsReveal() {
+        for reason in ["image", "log", "command", "window", "immediate", "a-future-probe"] {
+            var state = StreamReadiness(mode: .gameReady)
+            state.firstFrame(at: at(3))
+            state.gameReady(at: at(9), reason: reason, detection: SunlightReadyDetection(matched: reason, tried: ["fullscreen", reason]))
+            XCTAssertTrue(state.shouldReveal(at: at(9)), reason)
+            XCTAssertEqual(state.detection?.matched, reason)
+        }
+    }
+
+    func testDetectionBeforeTheFirstFrameWaitsForItAndTheGrace() {
         var state = StreamReadiness(mode: .gameReady)
         state.gameReady(at: at(2), reason: "window")
         XCTAssertNil(state.revealDate)
@@ -104,101 +129,112 @@ final class StreamReadinessTests: XCTestCase {
         state.session(session(state: "running", ready: false), at: at(8))
         XCTAssertEqual(state.phase, .finishing)
         XCTAssertFalse(state.shouldReveal(at: at(8)))
-        // The event was lost; GET /v1/sessions says ready.
+        // The event was lost; GET /v1/sessions says ready, from a probe.
+        state.session(session(state: "running", ready: true, reason: "image"), at: at(30))
+        XCTAssertTrue(state.shouldReveal(at: at(30)))
+    }
+
+    func testTimeoutOffersShowStreamInsteadOfRevealing() {
+        var state = StreamReadiness(mode: .gameReady)
+        state.firstFrame(at: at(3))
+        XCTAssertNil(state.offer(at: at(10)))
+        state.gameReady(at: at(48), reason: "timeout", detection: SunlightReadyDetection(tried: ["fullscreen", "image"]))
+        assertNoTimedReveal(state)
+        XCTAssertEqual(state.offer(at: at(48)), .notDetected)
+        XCTAssertEqual(state.detection?.tried, ["fullscreen", "image"])
+        state.showStream(at: at(52))
+        XCTAssertTrue(state.shouldReveal(at: at(52)))
+        XCTAssertEqual(state.revealDescription, "Show Stream")
+    }
+
+    func testPolledTimeoutOffersToo() {
+        var state = StreamReadiness(mode: .gameReady)
+        state.firstFrame(at: at(3))
         state.session(session(state: "running", ready: true, reason: "timeout"), at: at(50))
-        XCTAssertTrue(state.shouldReveal(at: at(50)))
-        XCTAssertEqual(state.readyReason, "timeout")
+        assertNoTimedReveal(state)
+        XCTAssertEqual(state.offer(at: at(50)), .notDetected)
     }
 
-    func testUnknownReasonStillReveals() {
+    func testDetectionAfterATimeoutStillReveals() {
         var state = StreamReadiness(mode: .gameReady)
         state.firstFrame(at: at(3))
-        state.session(session(state: "running", ready: true, reason: "teleported"), at: at(9))
-        XCTAssertTrue(state.shouldReveal(at: at(9)))
+        state.gameReady(at: at(48), reason: "timeout")
+        state.gameReady(at: at(55), reason: "fullscreen")
+        XCTAssertTrue(state.shouldReveal(at: at(55)))
+        XCTAssertNil(state.offer(at: at(55)))
     }
 
-    func testReadyCap() {
+    func testNoAnswerOffersShowStreamAfterALongWait() {
         var state = StreamReadiness(mode: .gameReady)
         state.firstFrame(at: at(3))
-        XCTAssertFalse(state.shouldReveal(at: at(3 + T.readyCap - 0.1)))
-        XCTAssertTrue(state.shouldReveal(at: at(3 + T.readyCap)))
+        XCTAssertNil(state.offer(at: at(3 + T.noAnswerOffer - 0.1)))
+        XCTAssertEqual(state.offer(at: at(3 + T.noAnswerOffer)), .noAnswer)
+        assertNoTimedReveal(state)
     }
 
-    func testGameStoppedBeforeReadyEndsTheWait() {
+    func testShowStreamOnlyWhenOffered() {
+        var state = StreamReadiness(mode: .gameReady)
+        state.firstFrame(at: at(3))
+        state.showStream(at: at(10))
+        XCTAssertNil(state.shownByUserAt)
+        XCTAssertFalse(state.shouldReveal(at: at(10)))
+    }
+
+    func testGameStoppedOffersShowStream() {
         var state = StreamReadiness(mode: .gameReady)
         state.firstFrame(at: at(3))
         state.gameStarted(at: at(5))
         state.session(SunlightSession(id: "s1", provider: "steam", gameId: "570", state: "stopped"), at: at(9))
-        XCTAssertTrue(state.shouldReveal(at: at(9)))
+        assertNoTimedReveal(state)
+        XCTAssertEqual(state.offer(at: at(9)), .gameStopped)
     }
 
     func testFirstReadyWins() {
         var state = StreamReadiness(mode: .gameReady)
         state.gameReady(at: at(10), reason: "fullscreen")
-        state.gameReady(at: at(11), reason: "timeout")
-        XCTAssertEqual(state.readyAt, at(10))
+        state.gameReady(at: at(11), reason: "window")
+        XCTAssertEqual(state.detectedAt, at(10))
         XCTAssertEqual(state.readyReason, "fullscreen")
     }
 
-    // MARK: Sunlight without game_ready
+    // MARK: Sunlight without game_ready: the user shows the stream
 
-    func testAfterStartSettles() {
-        var state = StreamReadiness(mode: .afterStart)
+    func testOldServerOffersShowStreamOnceFramesFlow() {
+        var state = StreamReadiness(mode: .noDetection)
+        state.connected(at: at(2))
+        XCTAssertNil(state.offer(at: at(2)))
         state.firstFrame(at: at(3))
-        XCTAssertEqual(state.phase, .starting)
+        XCTAssertEqual(state.offer(at: at(3)), .oldServer)
         state.gameStarted(at: at(5))
         XCTAssertEqual(state.phase, .finishing)
-        // Settles 18 s after game.started, unless the cap (25 s after the first frame) comes first.
-        XCTAssertEqual(state.revealDate, at(min(5 + T.settleAfterStart, 3 + T.fallbackCap)))
-        XCTAssertFalse(state.shouldReveal(at: at(5 + T.settleAfterStart - 0.1)))
-        XCTAssertTrue(state.shouldReveal(at: at(5 + T.settleAfterStart)))
+        // No timer: no reveal after game.started, however long.
+        assertNoTimedReveal(state)
+        state.showStream(at: at(30))
+        XCTAssertTrue(state.shouldReveal(at: at(30)))
     }
 
-    func testAfterStartCountsFromTheFirstFrame() {
-        var state = StreamReadiness(mode: .afterStart)
-        state.gameStarted(at: at(1))
-        XCTAssertNil(state.revealDate)
-        state.firstFrame(at: at(4))
-        // Only frames of the game count: the settle starts with the first frame.
-        XCTAssertEqual(state.revealDate, at(4 + T.settleAfterStart))
-    }
-
-    func testAfterStartRunningSessionCountsAsStarted() {
-        var state = StreamReadiness(mode: .afterStart)
+    func testOldServerRunningSessionCountsAsStarted() {
+        var state = StreamReadiness(mode: .noDetection)
         state.firstFrame(at: at(3))
         state.session(session(state: "starting"), at: at(4))
         XCTAssertEqual(state.phase, .starting)
         state.session(session(state: "running"), at: at(6))
         XCTAssertEqual(state.phase, .finishing)
         XCTAssertEqual(state.gameStartedAt, at(6))
+        assertNoTimedReveal(state)
     }
 
-    func testAfterStartCapWithoutGameStarted() {
-        var state = StreamReadiness(mode: .afterStart)
-        state.firstFrame(at: at(2))
-        XCTAssertEqual(state.revealDate, at(2 + T.fallbackCap))
-    }
-
-    func testAfterStartCapWinsOverALateStart() {
-        var state = StreamReadiness(mode: .afterStart)
-        state.firstFrame(at: at(2))
-        state.gameStarted(at: at(20))
-        XCTAssertEqual(state.revealDate, at(2 + T.fallbackCap))
-    }
-
-    func testAfterStartGameStopped() {
-        var state = StreamReadiness(mode: .afterStart)
+    func testOldServerGameStopped() {
+        var state = StreamReadiness(mode: .noDetection)
         state.firstFrame(at: at(2))
         state.gameStopped(at: at(6))
-        XCTAssertTrue(state.shouldReveal(at: at(6)))
+        XCTAssertEqual(state.offer(at: at(6)), .gameStopped)
+        assertNoTimedReveal(state)
     }
 
-    func testTimingsMatchTheIOSApp() {
+    func testTimings() {
         XCTAssertEqual(T.firstFrameGrace, 0.3)
-        XCTAssertEqual(T.settleAfterStart, 18)
-        XCTAssertEqual(T.fallbackCap, 25)
-        // Sunlight reports `timeout` after its own 45 s: the client backstop comes after it.
-        XCTAssertEqual(T.readyCap, 50)
+        XCTAssertEqual(T.noAnswerOffer, 60)
         XCTAssertEqual(T.pollInterval, 2)
         XCTAssertEqual(T.fadeDuration, 0.3)
     }
@@ -217,6 +253,27 @@ final class StreamReadinessTests: XCTestCase {
         XCTAssertEqual(session.ready, true)
         XCTAssertEqual(session.readyReason, "fullscreen")
         XCTAssertEqual(session.readyAt?.date, Date(timeIntervalSince1970: 1_795_860_012))
+    }
+
+    func testGameReadyEventWithDetection() throws {
+        let ready = try XCTUnwrap(event("game.ready", #"{"id": "s1", "provider": "steam", "game_id": "570", "state": "running", "ready": true, "ready_reason": "image", "reason": "image", "detection": {"matched": {"kind": "image", "label": "Title screen"}, "tried": ["fullscreen", {"kind": "image"}]}}"#))
+        guard case .gameReady(let session, let reason) = ready.kind else { return XCTFail() }
+        XCTAssertEqual(reason, "image")
+        XCTAssertEqual(session.detection?.matched, "image")
+        XCTAssertEqual(session.detection?.label, "Title screen")
+        XCTAssertEqual(session.detection?.tried, ["fullscreen", "image"])
+
+        // A probe as a plain string, and a timeout with only the probes tried.
+        let timeout = try XCTUnwrap(event("game.ready", #"{"id": "s1", "provider": "steam", "game_id": "570", "state": "running", "reason": "timeout", "detection": {"probe": "log", "tried": ["fullscreen", "log"]}}"#))
+        guard case .gameReady(let late, "timeout") = timeout.kind else { return XCTFail() }
+        XCTAssertEqual(late.detection?.matched, "log")
+        XCTAssertEqual(late.detection?.tried, ["fullscreen", "log"])
+
+        // An unreadable detection doesn't lose the event.
+        let odd = try XCTUnwrap(event("game.ready", #"{"id": "s1", "provider": "steam", "game_id": "570", "reason": "window", "detection": 42}"#))
+        guard case .gameReady(let session2, "window") = odd.kind else { return XCTFail() }
+        XCTAssertNil(session2.detection?.matched)
+        XCTAssertEqual(session2.detection?.tried, [])
     }
 
     func testGameReadyEventWithOnlyTheReason() throws {

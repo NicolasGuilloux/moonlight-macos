@@ -366,8 +366,10 @@ struct SunlightSession: Decodable, Hashable {
     /// The game is on screen (feature `game_ready`): its window filled the display, or Sunlight stopped waiting.
     var ready: Bool?
     var readyAt: SunlightDate?
-    /// fullscreen, window, timeout or immediate.
+    /// fullscreen, window, image, log, command or immediate when a probe saw the game; timeout when Sunlight gave up.
     var readyReason: String?
+    /// Which probe saw the game, and which were tried (custom probes); nil from servers that don't say.
+    var detection: SunlightReadyDetection?
 
     var key: SunlightGameKey {
         SunlightGameKey(provider: provider, id: gameId)
@@ -376,6 +378,66 @@ struct SunlightSession: Decodable, Hashable {
     /// Starting, running, stopping or orphaned, and not ended.
     var isActive: Bool {
         endedAt?.date == nil && state != "stopped" && state != "ended"
+    }
+}
+
+/// How Sunlight saw (or didn't see) a game on screen: the probe that matched and the ones it tried. Read loosely,
+/// as servers may send a probe as a string or as an object with a kind and a label.
+struct SunlightReadyDetection: Decodable, Hashable {
+    /// The probe that matched: fullscreen, window, image, log, command...; nil when none did.
+    var matched: String?
+    /// A label of the matched probe from the server, such as the image's name.
+    var label: String?
+    /// The probes tried.
+    var tried: [String]
+
+    init(matched: String? = nil, label: String? = nil, tried: [String] = []) {
+        self.matched = matched
+        self.label = label
+        self.tried = tried
+    }
+
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    /// A probe written as "image" or as {"kind"|"type"|"probe"|"name": "image", "label"|"description": ...}.
+    private struct Probe: Decodable {
+        var kind: String?
+        var label: String?
+
+        init(from decoder: Decoder) throws {
+            if let text = try? decoder.singleValueContainer().decode(String.self) {
+                kind = text
+                return
+            }
+            let container = try decoder.container(keyedBy: Key.self)
+            func string(_ keys: [String]) -> String? {
+                keys.lazy.compactMap { try? container.decodeIfPresent(String.self, forKey: Key(stringValue: $0)) }.first
+            }
+            kind = string(["kind", "type", "probe", "name", "id"])
+            label = string(["label", "description", "title"])
+        }
+    }
+
+    /// Never fails, so an unreadable detection doesn't lose its session or event: it's read as empty.
+    init(from decoder: Decoder) throws {
+        guard let container = try? decoder.container(keyedBy: Key.self) else {
+            matched = nil
+            label = nil
+            tried = []
+            return
+        }
+        let matchedProbe = ["matched", "probe", "match"].lazy
+            .compactMap { try? container.decodeIfPresent(Probe.self, forKey: Key(stringValue: $0)) }.first
+        let kind = ["kind", "type"].lazy.compactMap { try? container.decodeIfPresent(String.self, forKey: Key(stringValue: $0)) }.first
+        matched = matchedProbe?.kind ?? kind
+        label = matchedProbe?.label ?? ["label", "description"].lazy
+            .compactMap { try? container.decodeIfPresent(String.self, forKey: Key(stringValue: $0)) }.first
+        tried = ((try? container.decodeIfPresent([Probe].self, forKey: Key(stringValue: "tried"))) ?? nil)?.compactMap(\.kind) ?? []
     }
 }
 
@@ -718,6 +780,7 @@ struct SunlightEvent {
     /// `game.ready` sends the session, as `game.started` does, plus `reason`.
     private struct ReadyChange: Decodable {
         var reason: String?
+        var detection: SunlightReadyDetection?
     }
 
     private struct Snapshot: Decodable {
@@ -765,9 +828,11 @@ struct SunlightEvent {
             return .sessionChanged(type, session)
         case "game.ready":
             guard var session = data(SunlightSession.self) else { return .other(nil) }
-            let reason = data(ReadyChange.self)?.reason ?? session.readyReason ?? "ready"
+            let change = data(ReadyChange.self)
+            let reason = change?.reason ?? session.readyReason ?? "ready"
             session.ready = true
             session.readyReason = session.readyReason ?? reason
+            session.detection = session.detection ?? change?.detection
             return .gameReady(session, reason: reason)
         case "marks.updated":
             return data(SunlightMarks.self).map(Kind.marksUpdated) ?? .other(nil)
