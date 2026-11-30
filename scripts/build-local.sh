@@ -16,4 +16,7 @@ xcodebuild -project Moonlight.xcodeproj -scheme "Moonlight for macOS" -configura
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="$TEAM" \
   PROVISIONING_PROFILE_SPECIFIER="" build
 
-echo "Built: $(pwd)/build/DerivedData/Build/Products/Release/Moonshine.app"
+APP="$(pwd)/build/DerivedData/Build/Products/Release/Moonshine.app"
+PLIST="$APP/Contents/Info.plist"
+echo "Built: $APP"
+echo "Version $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST") (build $(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$PLIST"))"

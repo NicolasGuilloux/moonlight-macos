@@ -80,6 +80,15 @@ Artwork follows the source. Sunlight serves the covers and metadata of its games
 6. Change the *Bundle Identifier* from `com.coofdylabs.MoonlightMac`  to start with your own name or domain.
 7. Select the Moonlight target in Xcode’s toolbar, then “My Mac” and press `Command-R`, to build and run.
 
+## Versions
+
+Moonshine numbers its releases 0.y.z, from 0.1.0, like the iOS app; the 1.1.0 it had came from Moonlight macOS.
+
+- **Version** (`CFBundleShortVersionString`): `MARKETING_VERSION` in `Moonlight.xcodeproj`, the same in Debug and Release. Raise it for each release: z for fixes, y for features.
+- **Build** (`CFBundleVersion`): the commit count of `HEAD`, written by `Limelight/build-number.sh`. It only grows, across the move from 1.1.0 to 0.1.0 too, so it orders the builds.
+- **Tags**: `v0.y.z`, made by `scripts/tag-release.sh` once the release is committed. It refuses a tag that exists or that is older than the last one.
+- The tags inherited from Moonlight macOS (`v-mac-1.1.0`, `v0.2.0` … `v1.5.0`) aren't Moonshine's and would collide with its own. Keep them out of a clone with an `upstream` remote: `git config remote.upstream.tagOpt --no-tags`, then delete the ones already fetched.
+
 ## Acknowledgements
 
 - This project is a fork of the main [moonlight-ios project](https://github.com/moonlight-stream/moonlight-ios), by the [Moonlight Stream team](https://github.com/moonlight-stream), made to work on macOS and use a Native AppKit UI. This is not a Mac Catalyst app.
