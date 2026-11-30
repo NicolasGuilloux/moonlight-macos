@@ -211,6 +211,8 @@
     [self.hostsVC streamDidStart];
     [self.launcherPanel launchDidStartFor:streamedApp];
     streamVC.delegate = self;
+    // Covers the stream until the game is on screen, so the PC's desktop never shows.
+    streamVC.loadingScreen = [self.launcherPanel loadingScreenFor:streamedApp];
 
     // MoonlightStreamWindow can cover the notch area in full screen, which native full screen can't.
     MoonlightStreamWindow *window = [MoonlightStreamWindow windowWithContentViewController:streamVC];

@@ -13,6 +13,8 @@
 
 @import VideoToolbox;
 
+NSString *const VideoDecoderRendererFirstFrameNotification = @"VideoDecoderRendererFirstFrameNotification";
+
 
 @interface VideoDecoderRenderer ()
 @property (nonatomic) int frameRate;
@@ -32,6 +34,7 @@
     CMVideoFormatDescriptionRef formatDesc;
 
     CVDisplayLinkRef _displayLink;
+    BOOL firstFrameEnqueued;
 }
 
 - (void)reinitializeDisplayLayer
@@ -384,6 +387,14 @@ static CVReturn displayLinkCallback(CVDisplayLinkRef displayLink,
 
     // Enqueue the next frame
     [displayLayer enqueueSampleBuffer:sampleBuffer];
+
+    if (!firstFrameEnqueued) {
+        firstFrameEnqueued = YES;
+        OSView *view = _view;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[NSNotificationCenter defaultCenter] postNotificationName:VideoDecoderRendererFirstFrameNotification object:view];
+        });
+    }
     
     // Dereference the buffers
     CFRelease(dataBlockBuffer);

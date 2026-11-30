@@ -363,6 +363,11 @@ struct SunlightSession: Decodable, Hashable {
     var endedAt: SunlightDate?
     var endReason: String?
     var error: String?
+    /// The game is on screen (feature `game_ready`): its window filled the display, or Sunlight stopped waiting.
+    var ready: Bool?
+    var readyAt: SunlightDate?
+    /// fullscreen, window, timeout or immediate.
+    var readyReason: String?
 
     var key: SunlightGameKey {
         SunlightGameKey(provider: provider, id: gameId)
@@ -666,6 +671,8 @@ struct SunlightEvent {
         case launchRequested(SunlightPendingLaunch)
         case launchCancelled(SunlightPendingLaunch?)
         case sessionChanged(String, SunlightSession)
+        /// `game.ready` (`game_ready`): the game is on screen; `reason` is fullscreen, window, timeout or immediate.
+        case gameReady(SunlightSession, reason: String)
         /// A client marked or unmarked a favorite, or hid or showed a game.
         case marksUpdated(SunlightMarks)
         /// A session was added to the game's play history; `activity` is its new summary.
@@ -706,6 +713,11 @@ struct SunlightEvent {
     /// `prompt.created` sends `{"prompt": {...}}`.
     private struct PromptCreated: Decodable {
         var prompt: SunlightPrompt
+    }
+
+    /// `game.ready` sends the session, as `game.started` does, plus `reason`.
+    private struct ReadyChange: Decodable {
+        var reason: String?
     }
 
     private struct Snapshot: Decodable {
@@ -751,6 +763,12 @@ struct SunlightEvent {
         case "game.starting", "game.started", "game.stopping", "game.stopped":
             guard let session = data(SunlightSession.self) else { return .other(nil) }
             return .sessionChanged(type, session)
+        case "game.ready":
+            guard var session = data(SunlightSession.self) else { return .other(nil) }
+            let reason = data(ReadyChange.self)?.reason ?? session.readyReason ?? "ready"
+            session.ready = true
+            session.readyReason = session.readyReason ?? reason
+            return .gameReady(session, reason: reason)
         case "marks.updated":
             return data(SunlightMarks.self).map(Kind.marksUpdated) ?? .other(nil)
         case "activity.updated":

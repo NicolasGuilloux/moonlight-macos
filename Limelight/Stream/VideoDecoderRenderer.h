@@ -12,6 +12,9 @@
 
 @import AVFoundation;
 
+/// Posted on the main queue when the first frame of a stream goes to the screen; the object is the render view.
+extern NSString *const VideoDecoderRendererFirstFrameNotification;
+
 @interface VideoDecoderRenderer : NSObject
 
 - (id)initWithView:(OSView *)view;

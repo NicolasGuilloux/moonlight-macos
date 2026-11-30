@@ -621,6 +621,16 @@
         }
       }
     },
+    "Almost ready…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presque prêt…"
+          }
+        }
+      }
+    },
     "Alternate" : {
       "localizations" : {
         "fr" : {
@@ -2663,6 +2673,16 @@
         }
       }
     },
+    "Launching %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancement de %@"
+          }
+        }
+      }
+    },
     "Launching on %@ · %@" : {
       "localizations" : {
         "fr" : {
@@ -3450,6 +3470,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir le stream en plein écran"
+          }
+        }
+      }
+    },
+    "Opening the screen" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouverture de l'écran"
+          }
+        }
+      }
+    },
+    "Opening…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouverture…"
           }
         }
       }
@@ -4674,6 +4714,16 @@
         }
       }
     },
+    "Starting the game…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancement du jeu…"
+          }
+        }
+      }
+    },
     "Startup" : {
       "localizations" : {
         "fr" : {
@@ -5643,6 +5693,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En attente de l'image du jeu"
+          }
+        }
+      }
+    },
+    "Waiting for the game's window" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de la fenêtre du jeu"
           }
         }
       }

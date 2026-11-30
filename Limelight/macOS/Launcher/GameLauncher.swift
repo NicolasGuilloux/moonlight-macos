@@ -446,6 +446,39 @@ final class GameLauncherPanel: NSObject {
         }
     }
 
+    /// The loading screen of a stream window, which shows the stream once its game is on screen. Sunlight's games
+    /// (and Big Picture) wait for Sunlight to say so; Sunshine's apps and the desktop show with their first frame.
+    @objc func loadingScreen(for app: TemporaryApp) -> StreamLoadingScreen {
+        let companion = model.companion
+        var key: SunlightGameKey?
+        var game: LauncherGame?
+        if app === model.sunlightApp {
+            if let shortcut = model.sunlightStreamShortcut {
+                key = shortcut
+            } else if let found = model.game(gameID(for: app)) {
+                game = found
+                key = found.sunlightKey
+            }
+        } else if let id = app.id {
+            game = model.game(id)
+        }
+        let hasGameReady = companion.isConnected && companion.has(StreamReadiness.gameReadyFeature)
+        let resume = StreamReadiness.isResume(key.flatMap(companion.activeSession(for:)), serverHasGameReady: hasGameReady)
+        // Without the companion nothing would tell when the game is on screen: the fallback's delays apply.
+        let mode = StreamReadiness.mode(sunlightGame: key != nil, desktop: key == LauncherSystemButton.desktop.shortcutKey,
+                                        resume: resume, serverHasGameReady: hasGameReady)
+        let screen = StreamLoadingScreen(mode: mode, key: key, companion: companion, game: game,
+                                         artwork: model.artwork, gameName: launchingGameName(for: app),
+                                         hostLabel: model.hostLabel, hostAddress: model.hostAddress)
+        screen.onCancel = { [weak self] in
+            if let key {
+                companion.cancelLaunch(key)
+            }
+            self?.onCancelLaunch?()
+        }
+        return screen
+    }
+
     @objc func launchDidEnd() {
         if model.launch != nil {
             withAnimation(.easeOut(duration: 0.2)) {

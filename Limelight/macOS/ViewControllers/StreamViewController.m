@@ -41,6 +41,7 @@
 @property (nonatomic, strong) id windowDidResignKeyNotification;
 @property (nonatomic, strong) id windowDidBecomeKeyNotification;
 @property (nonatomic, strong) id windowWillCloseNotification;
+@property (nonatomic, strong) id firstFrameNotification;
 @property (nonatomic) int cursorHiddenCounter;
 @property (nonatomic) BOOL coversNotch;
 @property (nonatomic, readonly) MoonlightStreamWindow *streamWindow;
@@ -72,9 +73,14 @@
     
     self.cursorHiddenCounter = 0;
     
-    [self prepareForStreaming];
-    
     __weak typeof(self) weakSelf = self;
+
+    [self installLoadingScreen];
+    self.firstFrameNotification = [[NSNotificationCenter defaultCenter] addObserverForName:VideoDecoderRendererFirstFrameNotification object:self.view queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        [weakSelf.loadingScreen firstFrameDidArrive];
+    }];
+
+    [self prepareForStreaming];
 
     self.windowDidExitFullScreenNotification = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidExitFullScreenNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         if ([weakSelf isOurWindowTheWindowInNotiifcation:note]) {
@@ -123,6 +129,7 @@
     
     self.windowWillCloseNotification = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
         if ([weakSelf isOurWindowTheWindowInNotiifcation:note]) {
+            [weakSelf.loadingScreen stop];
             [weakSelf.statsOverlay stop];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (weakSelf.useSystemControllerDriver) {
@@ -166,6 +173,8 @@
     [[NSNotificationCenter defaultCenter] removeObserver:self.windowDidResignKeyNotification];
     [[NSNotificationCenter defaultCenter] removeObserver:self.windowDidBecomeKeyNotification];
     [[NSNotificationCenter defaultCenter] removeObserver:self.windowWillCloseNotification];
+    [[NSNotificationCenter defaultCenter] removeObserver:self.firstFrameNotification];
+    [self.loadingScreen stop];
 
     [self.hidSupport tearDownHidManager];
     self.hidSupport = nil;
@@ -559,6 +568,10 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
 }
 
 - (void)captureMouse {
+    if (!self.isStreamRevealed) {
+        // Behind the loading screen, keys and clicks would reach the desktop or a launcher, not the game.
+        return;
+    }
     if (self.hidSupport.absoluteMouseMode) {
         // Remote desktop mouse mode: the pointer moves freely, and is hidden over the stream only.
         self.streamView.hidesCursor = !self.showsLocalCursor;
@@ -681,6 +694,41 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
 }
 
 
+#pragma mark - Loading Screen
+
+/// Whether the stream shows: no loading screen, or it faded out.
+- (BOOL)isStreamRevealed {
+    return self.loadingScreen == nil || self.loadingScreen.isRevealed;
+}
+
+- (void)installLoadingScreen {
+    StreamLoadingScreen *loadingScreen = self.loadingScreen;
+    if (loadingScreen == nil) {
+        return;
+    }
+    NSView *overlay = loadingScreen.view;
+    [self.view addSubview:overlay];
+    [NSLayoutConstraint activateConstraints:@[
+        [overlay.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [overlay.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [overlay.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [overlay.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+    ]];
+    // The renderer adds its layer once the video starts: the loading screen stays above it.
+    self.streamView.topmostSubview = overlay;
+
+    __weak typeof(self) weakSelf = self;
+    loadingScreen.onReveal = ^{
+        // The input capture held back while loading, as the connection or full screen would have done it.
+        if ([weakSelf.view.window isKeyWindow]) {
+            [weakSelf uncaptureMouse];
+            [weakSelf captureMouse];
+        }
+    };
+    [loadingScreen start];
+}
+
+
 #pragma mark - Streaming Operations
 
 - (void)prepareForStreaming {
@@ -760,6 +808,7 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
 
 - (void)connectionStarted {
     dispatch_async(dispatch_get_main_queue(), ^{
+        [self.loadingScreen streamDidConnect];
         self.streamView.statusText = nil;
         [self.statsOverlay attachTo:self.view];
         self.statsOverlay.isShown = StreamStatsOverlay.showsByDefault;

@@ -41,6 +41,35 @@
     }
 }
 
+/// Orders the topmost subview last, and keeps the others in their order.
+static NSComparisonResult topmostLast(__kindof NSView *a, __kindof NSView *b, void *context) {
+    NSArray<NSView *> *order = (__bridge NSArray<NSView *> *)context;
+    NSView *topmost = order.lastObject;
+    if (a == b) {
+        return NSOrderedSame;
+    }
+    if (a == topmost) {
+        return NSOrderedDescending;
+    }
+    if (b == topmost) {
+        return NSOrderedAscending;
+    }
+    NSUInteger ia = [order indexOfObjectIdenticalTo:a], ib = [order indexOfObjectIdenticalTo:b];
+    return ia < ib ? NSOrderedAscending : (ia > ib ? NSOrderedDescending : NSOrderedSame);
+}
+
+- (void)didAddSubview:(NSView *)subview {
+    [super didAddSubview:subview];
+    NSView *topmost = self.topmostSubview;
+    if (topmost != nil && subview != topmost && topmost.superview == self && self.subviews.lastObject != topmost) {
+        // Sorting reorders without removing the view, which keeps its constraints.
+        NSMutableArray<NSView *> *order = [self.subviews mutableCopy];
+        [order removeObjectIdenticalTo:topmost];
+        [order addObject:topmost];
+        [self sortSubviewsUsingFunction:topmostLast context:(__bridge void *)order];
+    }
+}
+
 - (void)drawRect:(NSRect)dirtyRect {
     [super drawRect:dirtyRect];
     

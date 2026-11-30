@@ -892,6 +892,17 @@ final class SunlightCompanion: ObservableObject {
         pendingLaunch = list.pending
     }
 
+    /// Reads the sessions again (GET /v1/sessions), in case an event was lost: the stream window does it while
+    /// its loading screen waits for the game.
+    func refreshSessions() {
+        guard let client, isConnected else { return }
+        let generation = self.generation
+        Task { @MainActor [weak self] in
+            guard let list = try? await client.sessions(), let self, self.generation == generation else { return }
+            self.applySessions(list)
+        }
+    }
+
     // MARK: Actions
 
     private func requireClient() throws -> SunlightClient {
@@ -1077,6 +1088,16 @@ final class SunlightCompanion: ObservableObject {
             // The desktop and Big Picture aren't games: no "game started" notice.
             if type == "game.started", session.provider != SunlightShortcuts.provider {
                 onNotice?(.gameStarted(session.name ?? name(of: SunlightGameRef(provider: session.provider, id: session.gameId))))
+            }
+        case .gameReady(let session, _):
+            // Keeps what an earlier event knew of the session; the stream window reads `ready` from here.
+            if session.isActive {
+                var merged = sessions[session.id] ?? session
+                merged.ready = true
+                merged.readyAt = session.readyAt ?? merged.readyAt
+                merged.readyReason = session.readyReason
+                merged.state = session.state ?? merged.state
+                sessions[session.id] = merged
             }
         case .pairingRequested:
             break
