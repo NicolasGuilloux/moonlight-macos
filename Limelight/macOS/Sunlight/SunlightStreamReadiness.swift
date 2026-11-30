@@ -22,6 +22,10 @@ enum StreamRevealTiming {
     static let noAnswerOffer: TimeInterval = 60
     /// Reads of GET /v1/sessions while waiting, next to the events.
     static let pollInterval: TimeInterval = 2
+    /// A session gone from GET /v1/sessions without its `game.stopped` (which says why): how long the event gets.
+    static let endEventGrace: TimeInterval = 1.5
+    /// The stream ended while waiting for the game: how long Sunlight gets to say the game failed.
+    static let terminationGrace: TimeInterval = 4
     /// The loading screen's fade out.
     static let fadeDuration: TimeInterval = 0.3
 }
@@ -62,6 +66,37 @@ enum StreamRevealOffer: Equatable {
     case gameStopped
 }
 
+/// Why a game the loading screen waited for ended before it was on screen: `game.stopped` with `end_reason`
+/// failed (Steam not responding, logged off, start timeout...), or a game that exited first.
+struct SunlightLaunchFailure: Equatable {
+    /// Sunlight's localized `error`.
+    var message: String?
+    /// `error_code`, such as steam_not_responding.
+    var code: String?
+    /// exited, stopped or failed; nil when the session vanished without its event.
+    var endReason: String?
+    var exitCode: Int?
+
+    init(message: String? = nil, code: String? = nil, endReason: String? = nil, exitCode: Int? = nil) {
+        self.message = message
+        self.code = code
+        self.endReason = endReason
+        self.exitCode = exitCode
+    }
+
+    /// From the ended session, or nil when only its disappearance is known.
+    init(_ session: SunlightSession?) {
+        let error = session?.error?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.init(message: error?.isEmpty == false ? error : nil, code: session?.errorCode, endReason: session?.endReason,
+                  exitCode: session?.exitCode)
+    }
+
+    /// Sunlight says the launch failed, rather than the game exiting.
+    var isFailed: Bool {
+        endReason == "failed"
+    }
+}
+
 /// The state machine of the loading screen. Every input carries its time, so tests drive it without waiting.
 struct StreamReadiness: Equatable {
     static let gameReadyFeature = "game_ready"
@@ -82,6 +117,8 @@ struct StreamReadiness: Equatable {
     private(set) var gameStoppedAt: Date?
     /// The user chose Show Stream.
     private(set) var shownByUserAt: Date?
+    /// Why the game ended before it was on screen: the loading screen closes with an error.
+    private(set) var failure: SunlightLaunchFailure?
 
     init(mode: StreamRevealMode) {
         self.mode = mode
@@ -147,6 +184,16 @@ struct StreamReadiness: Equatable {
         }
     }
 
+    /// The game's session ended (`game.stopped`, or gone from GET /v1/sessions: nil). Before the game was on screen
+    /// and while the stream waits for it, the launch failed: Steam not answering, a start timeout, a game that quit.
+    /// A game someone stopped (`stopped`, as Cancel does) isn't a failure: Show Stream is offered as before.
+    mutating func gameEnded(_ session: SunlightSession?, at date: Date) {
+        gameStopped(at: date)
+        guard waitsForGame, detectedAt == nil, shownByUserAt == nil, failure == nil,
+              session?.endReason != "stopped" else { return }
+        failure = SunlightLaunchFailure(session)
+    }
+
     /// Show Stream: only once it's offered.
     mutating func showStream(at date: Date) {
         if offer(at: date) != nil, shownByUserAt == nil {
@@ -157,7 +204,7 @@ struct StreamReadiness: Equatable {
     /// A session of the stream's game, from an event or from GET /v1/sessions.
     mutating func session(_ session: SunlightSession, at date: Date) {
         if !session.isActive {
-            gameStopped(at: date)
+            gameEnded(session, at: date)
         } else if session.ready == true {
             gameReady(at: date, reason: session.readyReason, detection: session.detection)
         } else if session.state == "running" {

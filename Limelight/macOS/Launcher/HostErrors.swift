@@ -253,6 +253,15 @@ extension GameLauncherPanel {
         model.present(failure, retry: context.retry, relaunch: context.retry)
     }
 
+    /// The game ended before it was on screen (Steam not answering, a start timeout, a game that quit): the
+    /// loading screen closed the stream window, and the launcher says why.
+    func gameDidNotStart(_ failure: SunlightLaunchFailure, app: TemporaryApp) {
+        launchDidEnd()
+        let context = lastLaunch ?? launchContext(for: app)
+        let failure = HostFailure.gameDidNotStart(failure, action: .launch(context.name), host: model.hostLabel)
+        model.present(failure, retry: context.retry)
+    }
+
     /// A connection stage of the stream failed, such as the RTSP handshake.
     @objc func streamStageDidFail(_ stage: String, code: Int32, app: TemporaryApp) {
         launchDidEnd()

@@ -65,6 +65,9 @@ final class SunlightCompanion: ObservableObject {
     @Published private(set) var shortcuts: [SunlightGame]?
     @Published private(set) var providers: [String: SunlightProvider] = [:]
     @Published private(set) var sessions: [String: SunlightSession] = [:]
+    /// The sessions `game.stopped` ended, by id, with why (`end_reason`, `error`, `error_code`): GET /v1/sessions
+    /// no longer lists them. The last few only.
+    @Published private(set) var endedSessions: [String: SunlightSession] = [:]
     @Published private(set) var pendingLaunch: SunlightPendingLaunch?
     @Published private(set) var libraries: [SunlightLibrary] = []
     /// Disks and their space, on servers with `libraries`.
@@ -1127,6 +1130,7 @@ final class SunlightCompanion: ObservableObject {
         case .sessionChanged(let type, let session):
             if type == "game.stopped" || !session.isActive {
                 sessions[session.id] = nil
+                recordEnd(session)
             } else {
                 sessions[session.id] = session
             }
@@ -1179,6 +1183,15 @@ final class SunlightCompanion: ObservableObject {
                 refreshGame(ref.key)
             }
         }
+    }
+
+    private func recordEnd(_ session: SunlightSession) {
+        var ended = endedSessions
+        if ended.count >= 20, let oldest = ended.values.min(by: { ($0.endedAt?.date ?? .distantPast) < ($1.endedAt?.date ?? .distantPast) }) {
+            ended[oldest.id] = nil
+        }
+        ended[session.id] = session
+        endedSessions = ended
     }
 
     // MARK: Sunshine

@@ -361,8 +361,13 @@ struct SunlightSession: Decodable, Hashable {
     var state: String?
     var startedAt: SunlightDate?
     var endedAt: SunlightDate?
+    /// exited, stopped or failed.
     var endReason: String?
+    var exitCode: Int?
+    /// Why a failed game failed, in the language of the request (Sunlight cfd97cc renders it from `error_code`).
     var error: String?
+    /// steam_not_responding, steam_logged_off, start_timeout... when Sunlight knows why.
+    var errorCode: String?
     /// The game is on screen (feature `game_ready`): its window filled the display, or Sunlight stopped waiting.
     var ready: Bool?
     var readyAt: SunlightDate?

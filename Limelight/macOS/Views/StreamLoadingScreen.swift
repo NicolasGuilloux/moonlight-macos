@@ -5,8 +5,9 @@
 //  The loading screen of the stream window: the game's artwork, its name and the launch's steps, over the
 //  stream that already runs underneath. It fades out once Sunlight detected the game on screen
 //  (SunlightStreamReadiness), so the PC's desktop, Steam or a launcher never show. When Sunlight can't tell, it
-//  offers Show Stream (or a gamepad's A); Cancel is also on B. StreamViewController keeps the input from the host
-//  while it's up.
+//  offers Show Stream (or a gamepad's A); Cancel is also on B. A game that ends before it's on screen (Steam not
+//  answering, a start timeout, a game that quits) closes the stream, and the launcher says why. StreamViewController
+//  keeps the input from the host while it's up.
 //
 
 import AppKit
@@ -61,12 +62,26 @@ final class StreamLoadingScreen: NSObject {
     @objc var onReveal: (() -> Void)?
     /// Cancel: drops the game queued in Sunlight and closes the stream, like the launcher's Cancel.
     @objc var onCancel: (() -> Void)?
+    /// The game ended before it was on screen: closes the stream window. Called once, on the main queue, before
+    /// `onGameFailed`.
+    @objc var onClose: (() -> Void)?
+    /// Why the game ended before it was on screen, for the launcher's alert.
+    var onGameFailed: ((SunlightLaunchFailure) -> Void)?
 
     private let model: StreamLoadingModel
     private var state: StreamReadiness
     private weak var companion: SunlightCompanion?
     private let key: SunlightGameKey?
     private var sessionsObserver: AnyCancellable?
+    private var endedObserver: AnyCancellable?
+    /// The ended sessions known when the screen opened: only the ones after are this launch's.
+    private var knownEnded: Set<String>
+    /// When the game's session left GET /v1/sessions without its `game.stopped`.
+    private var goneAt: Date?
+    /// The stream ended while waiting: until then, Sunlight may still say the game failed.
+    private var terminationDeadline: Date?
+    private var terminationCompletion: ((Bool) -> Void)?
+    private var failed = false
     private var timer: Timer?
     private var lastPoll: Date?
     /// The game's session was seen: its end, before the game was ready, ends the wait.
@@ -82,6 +97,7 @@ final class StreamLoadingScreen: NSObject {
         state = StreamReadiness(mode: mode)
         self.key = mode == .firstFrame ? nil : key
         self.companion = companion
+        knownEnded = Set(companion?.endedSessions.keys.map { $0 } ?? [])
         model = StreamLoadingModel(mode: mode, game: game, artwork: artwork, gameName: gameName, hostLabel: hostLabel,
                                    hostAddress: hostAddress, started: now, isShortcut: key?.provider == SunlightShortcuts.provider)
         let hostingView = NSHostingView(rootView: StreamLoadingView(model: model))
@@ -119,6 +135,13 @@ final class StreamLoadingScreen: NSObject {
                 .sink { [weak self] sessions in
                     self?.sessionsDidChange(sessions, key: key)
                 }
+            // `game.stopped` says why the game ended, which GET /v1/sessions can't once it's gone.
+            endedObserver = companion.$endedSessions
+                .dropFirst()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] ended in
+                    self?.endedDidChange(ended, key: key)
+                }
         }
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.tick()
@@ -149,21 +172,62 @@ final class StreamLoadingScreen: NSObject {
         timer?.invalidate()
         timer = nil
         sessionsObserver = nil
+        endedObserver = nil
+    }
+
+    /// Sunshine ended the stream while the screen waited for the game, as when the game fails to start. Sunlight
+    /// gets a moment to say why: `completion(true)` once the screen closed with the game's failure, `false` to
+    /// close the window without a word.
+    @objc func streamDidEndWhileWaiting(_ completion: @escaping (Bool) -> Void) {
+        guard !revealed, !failed, state.waitsForGame, key != nil, let companion, companion.isConnected else {
+            completion(false)
+            return
+        }
+        NSLog("Moonshine: the stream ended while waiting for the game, waiting for Sunlight's reason")
+        terminationCompletion = completion
+        terminationDeadline = Date().addingTimeInterval(StreamRevealTiming.terminationGrace)
+        companion.refreshSessions()
     }
 
     private func sessionsDidChange(_ sessions: [String: SunlightSession], key: SunlightGameKey) {
         let now = Date()
         if let session = sessions.values.first(where: { $0.key == key && $0.isActive }) {
             sawSession = true
+            goneAt = nil
             update { $0.session(session, at: now) }
-        } else if sawSession {
-            update { $0.gameStopped(at: now) }
+        } else if sawSession, goneAt == nil {
+            // Its `game.stopped`, which says why, may follow: tick() waits for it a moment.
+            goneAt = now
         }
+    }
+
+    private func endedDidChange(_ ended: [String: SunlightSession], key: SunlightGameKey) {
+        let new = ended.filter { !knownEnded.contains($0.key) }
+        knownEnded.formUnion(new.keys)
+        guard let session = new.values.first(where: { $0.key == key }) else { return }
+        NSLog("Moonshine: %@ ended while loading (%@, %@)", session.name ?? key.id, session.endReason ?? "?",
+              session.errorCode ?? "no code")
+        // Its end is known: its disappearance from GET /v1/sessions says nothing more (a stopped game isn't a failure).
+        sawSession = false
+        goneAt = nil
+        update { $0.gameEnded(session, at: Date()) }
     }
 
     private func tick() {
         let now = Date()
-        update { _ in }
+        let goneAt = self.goneAt
+        update { state in
+            if let goneAt, now.timeIntervalSince(goneAt) >= StreamRevealTiming.endEventGrace {
+                state.gameEnded(nil, at: now)
+            }
+        }
+        if let deadline = terminationDeadline, now >= deadline, !failed {
+            NSLog("Moonshine: Sunlight said nothing about the game after the stream ended")
+            let completion = terminationCompletion
+            terminationCompletion = nil
+            terminationDeadline = nil
+            completion?(false)
+        }
         readGamepads()
         guard !revealed, state.waitsForGame, !revealed, let companion, companion.isConnected else { return }
         if lastPoll.map({ now.timeIntervalSince($0) >= StreamRevealTiming.pollInterval }) ?? true {
@@ -173,8 +237,12 @@ final class StreamLoadingScreen: NSObject {
     }
 
     private func update(_ change: (inout StreamReadiness) -> Void) {
-        guard !revealed else { return }
+        guard !revealed, !failed else { return }
         change(&state)
+        if let failure = state.failure {
+            fail(failure)
+            return
+        }
         let now = Date()
         let offer = state.offer(at: now)
         if model.phase != state.phase || model.offer != offer || model.detection != state.detection || model.readyReason != state.readyReason {
@@ -212,6 +280,20 @@ final class StreamLoadingScreen: NSObject {
         } else if released.contains("A") {
             _ = showStreamIfOffered()
         }
+    }
+
+    /// The game ended before it was on screen: the window closes and the launcher shows why.
+    private func fail(_ failure: SunlightLaunchFailure) {
+        failed = true
+        stop()
+        NSLog("Moonshine: the game didn't start (%@, %@): %@", failure.endReason ?? "gone", failure.code ?? "no code",
+              failure.message ?? "no message")
+        let completion = terminationCompletion
+        terminationCompletion = nil
+        terminationDeadline = nil
+        onClose?()
+        onGameFailed?(failure)
+        completion?(true)
     }
 
     private func reveal() {

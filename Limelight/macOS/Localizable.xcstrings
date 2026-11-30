@@ -2041,6 +2041,16 @@
         }
       }
     },
+    "End: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fin : %@"
+          }
+        }
+      }
+    },
     "Ending the Stream" : {
       "localizations" : {
         "fr" : {
@@ -2117,6 +2127,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toutes les minutes"
+          }
+        }
+      }
+    },
+    "Exit code: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code de sortie : %@"
           }
         }
       }
@@ -5817,6 +5837,16 @@
         }
       }
     },
+    "Sunlight couldn't start the game on %@. Try again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunlight n'a pas pu lancer le jeu sur %@. Réessayez."
+          }
+        }
+      }
+    },
     "Sunlight doesn't recognize this Mac any more. Pair again." : {
       "localizations" : {
         "fr" : {
@@ -6147,6 +6177,16 @@
         }
       }
     },
+    "The Game Didn't Start" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu n'a pas démarré"
+          }
+        }
+      }
+    },
     "The Game Is Still Running" : {
       "localizations" : {
         "fr" : {
@@ -6243,6 +6283,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les ordinateurs qui lancent vos jeux"
+          }
+        }
+      }
+    },
+    "The game closed on %@ before it appeared on screen." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu s'est fermé sur %@ avant d'apparaître à l'écran."
           }
         }
       }
@@ -7154,6 +7204,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "pas du XML"
+          }
+        }
+      }
+    },
+    "session gone without game.stopped" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "session disparue sans game.stopped"
           }
         }
       }

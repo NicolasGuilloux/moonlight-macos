@@ -741,6 +741,10 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
             [weakSelf captureMouse];
         }
     };
+    // The game ended before it was on screen: the launcher then says why.
+    loadingScreen.onClose = ^{
+        [weakSelf closeWindowFromMainQueueWithMessage:nil];
+    };
     [loadingScreen start];
 }
 
@@ -844,7 +848,20 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
 
 - (void)connectionTerminated:(int)errorCode {
     Log(LOG_I, @"Connection terminated: %ld", errorCode);
-    [self closeWindowFromMainQueueWithMessage:nil];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        StreamLoadingScreen *loadingScreen = self.loadingScreen;
+        if (loadingScreen == nil || loadingScreen.isRevealed) {
+            [self closeWindowFromMainQueueWithMessage:nil];
+            return;
+        }
+        // Sunshine ends the stream when the game fails to start: Sunlight may say why, which closes the window
+        // with the reason.
+        [loadingScreen streamDidEndWhileWaiting:^(BOOL failed) {
+            if (!failed) {
+                [self closeWindowFromMainQueueWithMessage:nil];
+            }
+        }];
+    });
 }
 
 - (void)stageFailed:(const char *)stageName withError:(int)errorCode {

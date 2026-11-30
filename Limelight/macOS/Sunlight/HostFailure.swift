@@ -124,6 +124,8 @@ struct HostFailure: Equatable {
         case quitRefused
         /// A connection stage of the stream failed, with its error code.
         case streamStage(String, Int)
+        /// The game ended before it was on screen: Sunlight's localized error (Steam not responding...), if any.
+        case gameDidNotStart(SunlightLaunchFailure)
         case sunlight(status: Int, code: String, message: String)
         case sunlightUnpaired(String)
         case sunlightUnreachable(String)
@@ -151,6 +153,7 @@ struct HostFailure: Equatable {
         case .incomplete: return String(localized: "Incomplete Response from Sunshine")
         case .quitRefused: return String(localized: "The Game Is Still Running")
         case .streamStage: return String(localized: "The Stream Couldn't Connect")
+        case .gameDidNotStart: return String(localized: "The Game Didn't Start")
         case .sunlight: return String(localized: "Sunlight Refused the Action")
         case .sunlightUnpaired: return String(localized: "Pairing Problem with Sunlight")
         case .sunlightUnreachable: return String(localized: "Can't Reach Sunlight")
@@ -185,6 +188,12 @@ struct HostFailure: Equatable {
             return String(localized: "If this game was started from another device, quit it from that device.")
         case .streamStage(let stage, let code):
             return String(localized: "The “\(stage)” step failed (error \(String(code))). Check the network and the PC's firewall, then try again.")
+        case .gameDidNotStart(let failure):
+            if let message = failure.message {
+                return message
+            }
+            return failure.isFailed ? String(localized: "Sunlight couldn't start the game on \(host). Try again.")
+                                    : String(localized: "The game closed on \(host) before it appeared on screen.")
         case .sunlight(_, _, let message):
             return message
         case .sunlightUnpaired(let message):
@@ -374,6 +383,19 @@ struct HostFailure: Equatable {
             kind = .sunlightUnreachable(error.localizedDescription)
         }
         return HostFailure(action: action, host: host, kind: kind, details: details.joined(separator: "\n"))
+    }
+
+    /// A game that ended before it was on screen, while the loading screen waited for it.
+    static func gameDidNotStart(_ failure: SunlightLaunchFailure, action: HostAction, host: String) -> HostFailure {
+        var details: [String] = []
+        if let code = failure.code {
+            details.append(String(localized: "Sunlight code: \(code)"))
+        }
+        details.append(String(localized: "End: \(failure.endReason ?? String(localized: "session gone without game.stopped"))"))
+        if let exitCode = failure.exitCode {
+            details.append(String(localized: "Exit code: \(String(exitCode))"))
+        }
+        return HostFailure(action: action, host: host, kind: .gameDidNotStart(failure), details: details.joined(separator: "\n"))
     }
 
     /// A connection stage of the stream that failed.

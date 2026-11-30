@@ -485,6 +485,12 @@ final class GameLauncherPanel: NSObject {
         let screen = StreamLoadingScreen(mode: mode, key: key, companion: companion, game: game,
                                          artwork: model.artwork, gameName: launchingGameName(for: app),
                                          hostLabel: model.hostLabel, hostAddress: model.hostAddress)
+        screen.onGameFailed = { [weak self] failure in
+            // After the window's close, which ends the launch.
+            DispatchQueue.main.async {
+                self?.gameDidNotStart(failure, app: app)
+            }
+        }
         screen.onCancel = { [weak self] in
             if let key {
                 companion.cancelLaunch(key)
