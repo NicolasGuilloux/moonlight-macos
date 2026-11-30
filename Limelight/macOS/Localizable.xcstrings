@@ -6217,6 +6217,16 @@
         }
       }
     },
+    "The Game Closed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu s'est fermé"
+          }
+        }
+      }
+    },
     "The Game Didn't Start" : {
       "localizations" : {
         "fr" : {
@@ -6333,6 +6343,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le jeu s'est fermé sur %@ avant d'apparaître à l'écran."
+          }
+        }
+      }
+    },
+    "The game closed on %@ right after it started." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu s'est fermé sur %@ juste après son lancement."
           }
         }
       }
@@ -6483,6 +6503,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le flux s'ouvre dans sa propre fenêtre."
+          }
+        }
+      }
+    },
+    "The stream was shown with Show Stream before the end." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le stream avait été affiché avec Afficher le stream avant la fin."
           }
         }
       }

@@ -89,8 +89,8 @@ final class StreamLoadingScreen: NSObject {
     /// The game's session was seen: its end, before the game was ready, ends the wait.
     private var sawSession = false
     private var revealed = false
-    /// The user showed the stream to answer Steam on the PC: until the game runs, its failure still closes the
-    /// window with the reason.
+    /// The user showed the stream (Show Stream) before Sunlight saw the game: until it's seen, or ran long enough,
+    /// a failed launch still closes the window with the reason.
     private var watchesAfterReveal = false
     /// Gamepad buttons held at the last tick, to act on their release (so the press never reaches the game).
     private var heldButtons: Set<String> = []
@@ -198,11 +198,14 @@ final class StreamLoadingScreen: NSObject {
     private func sessionsDidChange(_ sessions: [String: SunlightSession], key: SunlightGameKey) {
         let now = Date()
         if revealed {
-            // Shown to answer Steam: once the game runs (or is on screen), nothing more to watch.
-            if let session = sessions.values.first(where: { $0.key == key && $0.isActive }),
-               session.state == "running" || session.ready == true {
-                NSLog("Moonshine: the game runs after the answer on the PC")
-                stop()
+            // Shown by the user: the game's progress still matters until it's seen or ran long enough.
+            if let session = sessions.values.first(where: { $0.key == key && $0.isActive }) {
+                sawSession = true
+                goneAt = nil
+                state.session(session, at: now)
+                finishWatchingIfSafe(at: now)
+            } else if sawSession, goneAt == nil {
+                goneAt = now
             }
             return
         }
@@ -223,11 +226,15 @@ final class StreamLoadingScreen: NSObject {
         NSLog("Moonshine: %@ ended while loading (%@, %@)", session.name ?? key.id, session.endReason ?? "?",
               session.errorCode ?? "no code")
         if revealed {
-            // Shown to answer Steam, and nobody answered (steam_waiting_user), or the launch failed otherwise.
-            if session.endReason == "failed" {
-                fail(SunlightLaunchFailure(session))
+            // Shown by the user: a failed launch (nobody answered Steam, a start timeout...) or a game that closed
+            // right away is still a failure; a game played and quit, or stopped, isn't.
+            sawSession = false
+            goneAt = nil
+            state.gameEnded(session, at: Date())
+            if let failure = state.failure {
+                fail(failure)
             } else {
-                stop()
+                finishWatching("the game ended (\(session.endReason ?? "?")) after it was shown")
             }
             return
         }
@@ -240,8 +247,8 @@ final class StreamLoadingScreen: NSObject {
     private func tick() {
         let now = Date()
         if revealed {
-            // Shown to answer Steam: only the end of the stream is followed, never the gamepad.
-            expireTermination(at: now)
+            // Shown by the user: only the game's end and the stream's are followed, never the gamepad.
+            tickAfterReveal(at: now)
             return
         }
         let goneAt = self.goneAt
@@ -310,6 +317,43 @@ final class StreamLoadingScreen: NSObject {
         }
     }
 
+    private func tickAfterReveal(at now: Date) {
+        if let goneAt, now.timeIntervalSince(goneAt) >= StreamRevealTiming.endEventGrace {
+            self.goneAt = nil
+            state.gameEnded(nil, at: now)
+            if let failure = state.failure {
+                fail(failure)
+            } else {
+                finishWatching("the game's session is gone after it was shown")
+            }
+            return
+        }
+        finishWatchingIfSafe(at: now)
+        guard watchesAfterReveal else { return }
+        expireTermination(at: now)
+        if let companion, companion.isConnected,
+           lastPoll.map({ now.timeIntervalSince($0) >= StreamRevealTiming.shownPollInterval }) ?? true {
+            lastPoll = now
+            companion.refreshSessions()
+        }
+    }
+
+    /// Shown by the user, and Sunlight saw the game or it ran long enough: its end is no longer a failed launch.
+    private func finishWatchingIfSafe(at now: Date) {
+        guard watchesAfterReveal, !state.launchMayStillFail(at: now) else { return }
+        finishWatching(state.detectedAt != nil ? "Sunlight saw the game after it was shown" : "the game ran after it was shown")
+    }
+
+    /// Stops following the launch after Show Stream; a stream that ended meanwhile closes without a word.
+    private func finishWatching(_ reason: String) {
+        NSLog("Moonshine: launch followed until %@", reason)
+        let completion = terminationCompletion
+        terminationCompletion = nil
+        terminationDeadline = nil
+        stop()
+        completion?(false)
+    }
+
     private func expireTermination(at now: Date) {
         guard let deadline = terminationDeadline, now >= deadline, !failed else { return }
         NSLog("Moonshine: Sunlight said nothing about the game after the stream ended")
@@ -335,10 +379,12 @@ final class StreamLoadingScreen: NSObject {
 
     private func reveal() {
         revealed = true
-        if state.attention != nil, state.shownByUserAt != nil, key != nil {
-            // Shown to answer Steam on the PC: the game hasn't started, and may still fail.
+        if key != nil, state.launchMayStillFail(at: Date()) {
+            // Shown by the user (a timeout, Steam waiting on the PC, no answer, an old server): the launch may
+            // still fail, which the launcher must say.
             watchesAfterReveal = true
-            NSLog("Moonshine: stream shown to answer Steam on the PC, still following the launch")
+            lastPoll = nil
+            NSLog("Moonshine: stream shown before the game was seen, still following the launch")
         } else {
             stop()
         }

@@ -153,7 +153,9 @@ struct HostFailure: Equatable {
         case .incomplete: return String(localized: "Incomplete Response from Sunshine")
         case .quitRefused: return String(localized: "The Game Is Still Running")
         case .streamStage: return String(localized: "The Stream Couldn't Connect")
-        case .gameDidNotStart: return String(localized: "The Game Didn't Start")
+        case .gameDidNotStart(let failure):
+            // A launch that failed didn't start; a game that exited or vanished closed.
+            return failure.isFailed ? String(localized: "The Game Didn't Start") : String(localized: "The Game Closed")
         case .sunlight: return String(localized: "Sunlight Refused the Action")
         case .sunlightUnpaired: return String(localized: "Pairing Problem with Sunlight")
         case .sunlightUnreachable: return String(localized: "Can't Reach Sunlight")
@@ -192,8 +194,11 @@ struct HostFailure: Equatable {
             if let message = failure.message {
                 return message
             }
-            return failure.isFailed ? String(localized: "Sunlight couldn't start the game on \(host). Try again.")
-                                    : String(localized: "The game closed on \(host) before it appeared on screen.")
+            if failure.isFailed {
+                return String(localized: "Sunlight couldn't start the game on \(host). Try again.")
+            }
+            return failure.afterShowStream ? String(localized: "The game closed on \(host) right after it started.")
+                                           : String(localized: "The game closed on \(host) before it appeared on screen.")
         case .sunlight(_, _, let message):
             return message
         case .sunlightUnpaired(let message):
@@ -392,6 +397,9 @@ struct HostFailure: Equatable {
             details.append(String(localized: "Sunlight code: \(code)"))
         }
         details.append(String(localized: "End: \(failure.endReason ?? String(localized: "session gone without game.stopped"))"))
+        if failure.afterShowStream {
+            details.append(String(localized: "The stream was shown with Show Stream before the end."))
+        }
         if let exitCode = failure.exitCode {
             details.append(String(localized: "Exit code: \(String(exitCode))"))
         }

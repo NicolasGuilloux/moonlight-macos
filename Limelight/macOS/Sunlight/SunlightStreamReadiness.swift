@@ -26,6 +26,11 @@ enum StreamRevealTiming {
     static let endEventGrace: TimeInterval = 1.5
     /// The stream ended while waiting for the game: how long Sunlight gets to say the game failed.
     static let terminationGrace: TimeInterval = 4
+    /// After Show Stream, a game that exits (or vanishes) within this long of running on screen didn't really
+    /// start: the launcher says so. Later, it's a game the user played and quit.
+    static let shortRun: TimeInterval = 60
+    /// After Show Stream, reads of GET /v1/sessions while the launch may still fail.
+    static let shownPollInterval: TimeInterval = 5
     /// The loading screen's fade out.
     static let fadeDuration: TimeInterval = 0.3
 }
@@ -79,19 +84,23 @@ struct SunlightLaunchFailure: Equatable {
     /// exited, stopped or failed; nil when the session vanished without its event.
     var endReason: String?
     var exitCode: Int?
+    /// The user showed the stream before the end (Show Stream): the game may have been on screen briefly.
+    var afterShowStream: Bool
 
-    init(message: String? = nil, code: String? = nil, endReason: String? = nil, exitCode: Int? = nil) {
+    init(message: String? = nil, code: String? = nil, endReason: String? = nil, exitCode: Int? = nil,
+         afterShowStream: Bool = false) {
         self.message = message
         self.code = code
         self.endReason = endReason
         self.exitCode = exitCode
+        self.afterShowStream = afterShowStream
     }
 
     /// From the ended session, or nil when only its disappearance is known.
-    init(_ session: SunlightSession?) {
+    init(_ session: SunlightSession?, afterShowStream: Bool = false) {
         let error = session?.error?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.init(message: error?.isEmpty == false ? error : nil, code: session?.errorCode, endReason: session?.endReason,
-                  exitCode: session?.exitCode)
+                  exitCode: session?.exitCode, afterShowStream: afterShowStream)
     }
 
     /// Sunlight says the launch failed, rather than the game exiting.
@@ -194,13 +203,35 @@ struct StreamReadiness: Equatable {
     /// The game's session ended (`game.stopped`, or gone from GET /v1/sessions: nil). Before the game was on screen
     /// and while the stream waits for it, the launch failed: Steam not answering, a start timeout, a game that quit.
     /// A game someone stopped (`stopped`, as Cancel does) isn't a failure: Show Stream is offered as before.
+    ///
+    /// After Show Stream (a timeout, a Steam attention, no answer, an old server), the launch can still fail: a
+    /// `failed` end always is one, and a game that exits or vanishes before Sunlight saw it is one when it ran on
+    /// screen less than `shortRun` (else the user played it). A game someone stopped never is.
     mutating func gameEnded(_ session: SunlightSession?, at date: Date) {
         attention = nil
         attentionDetail = nil
         gameStopped(at: date)
-        guard waitsForGame, detectedAt == nil, shownByUserAt == nil, failure == nil,
-              session?.endReason != "stopped" else { return }
-        failure = SunlightLaunchFailure(session)
+        guard waitsForGame, detectedAt == nil, failure == nil, session?.endReason != "stopped" else { return }
+        if shownByUserAt != nil {
+            guard session?.endReason == "failed" || !playedLongEnough(at: date) else { return }
+            failure = SunlightLaunchFailure(session, afterShowStream: true)
+        } else {
+            failure = SunlightLaunchFailure(session)
+        }
+    }
+
+    /// Shown by the user, the game ran on screen at least `shortRun`: its end is the user quitting, not a failed
+    /// launch. Counted from when it was both running and shown.
+    func playedLongEnough(at date: Date) -> Bool {
+        guard let shown = shownByUserAt, let started = gameStartedAt else { return false }
+        return date.timeIntervalSince(max(shown, started)) >= StreamRevealTiming.shortRun
+    }
+
+    /// After Show Stream: whether the launch may still fail, so its end is worth following. Over once Sunlight saw
+    /// the game, or once it ran on screen long enough.
+    func launchMayStillFail(at date: Date) -> Bool {
+        waitsForGame && shownByUserAt != nil && detectedAt == nil && failure == nil && gameStoppedAt == nil
+            && !playedLongEnough(at: date)
     }
 
     /// Show Stream: only once it's offered.

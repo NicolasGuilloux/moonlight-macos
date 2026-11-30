@@ -139,12 +139,13 @@ final class LaunchFailureTests: XCTestCase {
         XCTAssertNil(state.failure)
     }
 
-    func testShownByTheUserThenEndedIsNoFailure() throws {
+    /// Shown with Show Stream, then failed: still a failure (ShowStreamFailureTests has the details).
+    func testShownByTheUserThenFailedIsAFailure() throws {
         var state = waiting()
         state.gameReady(at: at(30), reason: "timeout")
         state.showStream(at: at(31))
         state.gameEnded(try stoppedEvent(endReason: "failed", error: "x"), at: at(40))
-        XCTAssertNil(state.failure)
+        XCTAssertEqual(state.failure, SunlightLaunchFailure(message: "x", endReason: "failed", afterShowStream: true))
     }
 
     /// Stopped by someone (Cancel, another device): Show Stream, as before.
