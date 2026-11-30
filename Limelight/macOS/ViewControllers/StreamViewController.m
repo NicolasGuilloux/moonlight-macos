@@ -850,12 +850,12 @@ typedef NS_ENUM(NSInteger, StreamShortcut) {
     Log(LOG_I, @"Connection terminated: %ld", errorCode);
     dispatch_async(dispatch_get_main_queue(), ^{
         StreamLoadingScreen *loadingScreen = self.loadingScreen;
-        if (loadingScreen == nil || loadingScreen.isRevealed) {
+        if (loadingScreen == nil) {
             [self closeWindowFromMainQueueWithMessage:nil];
             return;
         }
         // Sunshine ends the stream when the game fails to start: Sunlight may say why, which closes the window
-        // with the reason.
+        // with the reason. The loading screen answers at once when it no longer waits for the game.
         [loadingScreen streamDidEndWhileWaiting:^(BOOL failed) {
             if (!failed) {
                 [self closeWindowFromMainQueueWithMessage:nil];

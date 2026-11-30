@@ -22,6 +22,8 @@ final class StreamLoadingModel: ObservableObject {
     /// The probe that saw the game, and the ones Sunlight tried.
     @Published fileprivate(set) var detection: SunlightReadyDetection?
     @Published fileprivate(set) var readyReason: String?
+    /// What Steam waits for on the PC (a licence agreement...), in Sunlight's words.
+    @Published fileprivate(set) var attention: String?
     /// A gamepad is connected: the buttons show its A and B.
     @Published fileprivate(set) var hasGamepad = false
     let mode: StreamRevealMode
@@ -87,6 +89,9 @@ final class StreamLoadingScreen: NSObject {
     /// The game's session was seen: its end, before the game was ready, ends the wait.
     private var sawSession = false
     private var revealed = false
+    /// The user showed the stream to answer Steam on the PC: until the game runs, its failure still closes the
+    /// window with the reason.
+    private var watchesAfterReveal = false
     /// Gamepad buttons held at the last tick, to act on their release (so the press never reaches the game).
     private var heldButtons: Set<String> = []
 
@@ -169,6 +174,7 @@ final class StreamLoadingScreen: NSObject {
 
     /// The stream window closes.
     @objc func stop() {
+        watchesAfterReveal = false
         timer?.invalidate()
         timer = nil
         sessionsObserver = nil
@@ -179,7 +185,7 @@ final class StreamLoadingScreen: NSObject {
     /// gets a moment to say why: `completion(true)` once the screen closed with the game's failure, `false` to
     /// close the window without a word.
     @objc func streamDidEndWhileWaiting(_ completion: @escaping (Bool) -> Void) {
-        guard !revealed, !failed, state.waitsForGame, key != nil, let companion, companion.isConnected else {
+        guard !revealed || watchesAfterReveal, !failed, state.waitsForGame, key != nil, let companion, companion.isConnected else {
             completion(false)
             return
         }
@@ -191,6 +197,15 @@ final class StreamLoadingScreen: NSObject {
 
     private func sessionsDidChange(_ sessions: [String: SunlightSession], key: SunlightGameKey) {
         let now = Date()
+        if revealed {
+            // Shown to answer Steam: once the game runs (or is on screen), nothing more to watch.
+            if let session = sessions.values.first(where: { $0.key == key && $0.isActive }),
+               session.state == "running" || session.ready == true {
+                NSLog("Moonshine: the game runs after the answer on the PC")
+                stop()
+            }
+            return
+        }
         if let session = sessions.values.first(where: { $0.key == key && $0.isActive }) {
             sawSession = true
             goneAt = nil
@@ -207,6 +222,15 @@ final class StreamLoadingScreen: NSObject {
         guard let session = new.values.first(where: { $0.key == key }) else { return }
         NSLog("Moonshine: %@ ended while loading (%@, %@)", session.name ?? key.id, session.endReason ?? "?",
               session.errorCode ?? "no code")
+        if revealed {
+            // Shown to answer Steam, and nobody answered (steam_waiting_user), or the launch failed otherwise.
+            if session.endReason == "failed" {
+                fail(SunlightLaunchFailure(session))
+            } else {
+                stop()
+            }
+            return
+        }
         // Its end is known: its disappearance from GET /v1/sessions says nothing more (a stopped game isn't a failure).
         sawSession = false
         goneAt = nil
@@ -215,19 +239,18 @@ final class StreamLoadingScreen: NSObject {
 
     private func tick() {
         let now = Date()
+        if revealed {
+            // Shown to answer Steam: only the end of the stream is followed, never the gamepad.
+            expireTermination(at: now)
+            return
+        }
         let goneAt = self.goneAt
         update { state in
             if let goneAt, now.timeIntervalSince(goneAt) >= StreamRevealTiming.endEventGrace {
                 state.gameEnded(nil, at: now)
             }
         }
-        if let deadline = terminationDeadline, now >= deadline, !failed {
-            NSLog("Moonshine: Sunlight said nothing about the game after the stream ended")
-            let completion = terminationCompletion
-            terminationCompletion = nil
-            terminationDeadline = nil
-            completion?(false)
-        }
+        expireTermination(at: now)
         readGamepads()
         guard !revealed, state.waitsForGame, !revealed, let companion, companion.isConnected else { return }
         if lastPoll.map({ now.timeIntervalSince($0) >= StreamRevealTiming.pollInterval }) ?? true {
@@ -245,12 +268,17 @@ final class StreamLoadingScreen: NSObject {
         }
         let now = Date()
         let offer = state.offer(at: now)
-        if model.phase != state.phase || model.offer != offer || model.detection != state.detection || model.readyReason != state.readyReason {
+        if model.phase != state.phase || model.offer != offer || model.detection != state.detection
+            || model.readyReason != state.readyReason || model.attention != state.attention {
+            if state.attention != model.attention {
+                NSLog("Moonshine: Steam waits on the PC (%@): %@", state.attentionDetail ?? "?", state.attention ?? "answered")
+            }
             withAnimation(.easeOut(duration: 0.2)) {
                 model.phase = state.phase
                 model.offer = offer
                 model.detection = state.detection
                 model.readyReason = state.readyReason
+                model.attention = state.attention
             }
         }
         if state.shouldReveal(at: now) {
@@ -282,6 +310,15 @@ final class StreamLoadingScreen: NSObject {
         }
     }
 
+    private func expireTermination(at now: Date) {
+        guard let deadline = terminationDeadline, now >= deadline, !failed else { return }
+        NSLog("Moonshine: Sunlight said nothing about the game after the stream ended")
+        let completion = terminationCompletion
+        terminationCompletion = nil
+        terminationDeadline = nil
+        completion?(false)
+    }
+
     /// The game ended before it was on screen: the window closes and the launcher shows why.
     private func fail(_ failure: SunlightLaunchFailure) {
         failed = true
@@ -298,7 +335,13 @@ final class StreamLoadingScreen: NSObject {
 
     private func reveal() {
         revealed = true
-        stop()
+        if state.attention != nil, state.shownByUserAt != nil, key != nil {
+            // Shown to answer Steam on the PC: the game hasn't started, and may still fail.
+            watchesAfterReveal = true
+            NSLog("Moonshine: stream shown to answer Steam on the PC, still following the launch")
+        } else {
+            stop()
+        }
         onReveal?()
         let view = self.view
         NSAnimationContext.runAnimationGroup({ context in
@@ -385,7 +428,10 @@ struct StreamLoadingView: View {
                     .padding(.top, 4)
             }
 
-            if let offer = model.offer {
+            if let attention = model.attention {
+                attentionNote(attention)
+                    .transition(.opacity)
+            } else if let offer = model.offer {
                 offerNote(offer)
                     .transition(.opacity)
             }
@@ -426,6 +472,30 @@ struct StreamLoadingView: View {
         StreamDetectionText.detected(model.detection, reason: model.readyReason)
     }
 
+    /// Steam waits for an answer on the PC: said prominently, with Show Stream to answer it from here.
+    @ViewBuilder
+    private func attentionNote(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.bubble.fill")
+                .font(.system(size: 18))
+                .foregroundColor(.orange)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: text)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white)
+                Text(model.offer == .attention ? "Show the stream to answer with the mouse, keyboard or a controller."
+                                               : "Answer it on the PC, or show the stream once it starts.")
+                    .font(.system(size: 12.5))
+                    .foregroundColor(.white.opacity(0.65))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.16)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.orange.opacity(0.45), lineWidth: 1))
+        .padding(.top, 4)
+    }
+
     @ViewBuilder
     private func offerNote(_ offer: StreamRevealOffer) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -460,6 +530,8 @@ struct StreamLoadingView: View {
             return String(localized: "This Sunlight can't tell when the game is on screen. Update Sunlight on the PC to show it automatically.")
         case .gameStopped:
             return String(localized: "The game stopped on the PC.")
+        case .attention:
+            return model.attention ?? String(localized: "Steam is waiting for an answer on the PC.")
         }
     }
 
@@ -468,6 +540,8 @@ struct StreamLoadingView: View {
         switch model.phase {
         case .connecting:
             return String(localized: "Connecting…")
+        case .starting where model.attention != nil:
+            return String(localized: "Waiting for an answer on the PC")
         case .starting:
             return model.isShortcut ? String(localized: "Opening…") : String(localized: "Starting the game…")
         case .finishing:

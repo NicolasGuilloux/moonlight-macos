@@ -78,7 +78,7 @@ struct SunshineSettingsView: View {
                 }
 
                 FormSection(title: "Artwork Cache") {
-                    ValueCell(title: "Size on Disk", value: ByteCountFormatter.string(fromByteCount: cacheSize, countStyle: .file))
+                    ValueCell(title: "Size on Disk", value: SunlightSize.text(cacheSize))
 
                     Divider()
 

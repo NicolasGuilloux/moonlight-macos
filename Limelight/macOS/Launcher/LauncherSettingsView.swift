@@ -707,7 +707,7 @@ private struct ArtworkSettings: View {
 
         SettingsGroup(title: String(localized: "Cache")) {
             SettingsRow(title: String(localized: "SteamGridDB cache"),
-                        hint: String(localized: "\(ByteCountFormatter.string(fromByteCount: cacheSize, countStyle: .file)) used")) {
+                        hint: String(localized: "\(SunlightSize.text(cacheSize)) used")) {
                 SmallButton(title: String(localized: "Clear")) {
                     reloadArtwork()
                 }
@@ -828,7 +828,7 @@ private struct LibrarySettings: View {
 
         SettingsGroup(title: String(localized: "Cache")) {
             SettingsRow(title: String(localized: "Sunlight artwork cache"),
-                        hint: String(localized: "\(ByteCountFormatter.string(fromByteCount: sunlightCacheSize, countStyle: .file)) used")) {
+                        hint: String(localized: "\(SunlightSize.text(sunlightCacheSize)) used")) {
                 SmallButton(title: String(localized: "Clear")) {
                     Task {
                         await SunlightImageCache.shared.clear()

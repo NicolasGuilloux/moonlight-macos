@@ -110,6 +110,22 @@ struct LauncherGame: Identifiable, Equatable {
         remote?.installDir?.nonEmpty ?? app?.installPath?.nonEmpty
     }
 
+    /// The platform for people: Sunlight's name ("Nintendo Switch"), else the hint in the host's app name.
+    var platformName: String? {
+        remote?.platformName?.nonEmpty ?? title.platform
+    }
+
+    /// Sunlight's size of the game: on disk once installed, else the estimated size of its install.
+    var sizeInfo: (bytes: Int64, installed: Bool)? {
+        if isInstalled {
+            return remote?.sizeOnDisk.flatMap { $0 > 0 ? ($0, true) : nil }
+        }
+        if let size = remote?.installSize, size > 0 {
+            return (size, false)
+        }
+        return remote?.sizeOnDisk.flatMap { $0 > 0 ? ($0, false) : nil }
+    }
+
     /// Sunlight's categories and tags, for the library filter.
     var labels: [String] {
         (remote?.categories ?? []) + (remote?.tags ?? [])

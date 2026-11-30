@@ -761,6 +761,16 @@
         }
       }
     },
+    "Answer it on the PC, or show the stream once it starts." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répondez sur le PC, ou affichez le stream dès qu'il démarre."
+          }
+        }
+      }
+    },
     "Answered on another device: %@" : {
       "localizations" : {
         "fr" : {
@@ -2879,6 +2889,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installer"
+          }
+        }
+      }
+    },
+    "Install Size" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taille à installer"
           }
         }
       }
@@ -5394,6 +5414,16 @@
         }
       }
     },
+    "Show the stream to answer with the mouse, keyboard or a controller." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affichez le stream pour répondre avec la souris, le clavier ou une manette."
+          }
+        }
+      }
+    },
     "Shown on the shelf and, without a logo, in the launcher. Leave empty to use the host's name." : {
       "localizations" : {
         "fr" : {
@@ -5560,6 +5590,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "État"
+          }
+        }
+      }
+    },
+    "Steam is waiting for an answer on the PC." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steam attend une réponse sur le PC."
           }
         }
       }
@@ -6698,6 +6738,16 @@
         }
       }
     },
+    "Unknown date" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date inconnue"
+          }
+        }
+      }
+    },
     "Unlimited" : {
       "localizations" : {
         "fr" : {
@@ -6944,6 +6994,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En attente de votre choix"
+          }
+        }
+      }
+    },
+    "Waiting for an answer on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponse attendue sur le PC"
           }
         }
       }

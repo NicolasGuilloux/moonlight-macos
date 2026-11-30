@@ -569,8 +569,8 @@ private struct HeroDetails: View {
             return String(localized: "Running on \(model.hostLabel)")
         }
         if !game.isInstalled {
-            if let size = game.remote?.sizeOnDisk, size > 0 {
-                return String(localized: "Not installed on \(model.hostLabel) · \(SunlightFormat.bytes(size))")
+            if let size = game.sizeInfo {
+                return String(localized: "Not installed on \(model.hostLabel) · \(SunlightFormat.bytes(size.bytes))")
             }
             return String(localized: "Not installed on \(model.hostLabel)")
         }
@@ -590,7 +590,7 @@ enum LauncherChips {
         if let year = art?.game?.releaseYear {
             chips.append(String(year))
         }
-        if let platform = game.title.platform {
+        if let platform = game.platformName {
             chips.append(platform)
         } else if game.title.isSystemApp {
             chips.append(String(localized: "Desktop"))
@@ -807,11 +807,11 @@ private struct RunningBanner: View {
     /// "Started 12 min ago", when the stream was started from this Mac.
     private var subtitle: String? {
         guard let start = GameActivityStore.shared.sessionStart(forKey: game.activityKey) else {
-            return game.title.platform
+            return game.platformName
         }
         let minutes = Int(Date().timeIntervalSince(start) / 60)
         let since = minutes < 1 ? String(localized: "less than a minute") : LauncherFormat.playTime(TimeInterval(minutes * 60))
-        return [game.title.platform, String(localized: "started \(since) ago")].compactMap { $0 }.joined(separator: " · ")
+        return [game.platformName, String(localized: "started \(since) ago")].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

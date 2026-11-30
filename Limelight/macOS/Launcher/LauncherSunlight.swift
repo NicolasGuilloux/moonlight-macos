@@ -172,7 +172,7 @@ enum LauncherNotifications {
 
 enum SunlightFormat {
     static func bytes(_ count: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
+        SunlightSize.text(count)
     }
 
     /// "1.2 GB of 4.5 GB · 32 MB/s · 3 min left"

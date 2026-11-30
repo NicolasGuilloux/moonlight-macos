@@ -136,7 +136,7 @@ struct GameDetailScreen: View {
     /// Platform, the first genres (or stores), HDR and Pinned.
     private func detailTags(art: LauncherArt?) -> [String] {
         var tags: [String] = []
-        if let platform = game.title.platform {
+        if let platform = game.platformName {
             tags.append(platform)
         }
         if let genres = details?.genres, !genres.isEmpty {
@@ -212,7 +212,8 @@ private struct DetailBody: View {
                 if let seconds = game.remote?.hostPlaySeconds, seconds >= 60 {
                     StatTile(title: String(localized: "On the PC"), value: LauncherFormat.playTime(seconds))
                 }
-                StatTile(title: String(localized: "Size on Disk"), value: sizeOnDisk)
+                StatTile(title: game.isInstalled || game.remote == nil ? String(localized: "Size on Disk") : String(localized: "Install Size"),
+                         value: sizeOnDisk)
                     .needsSunlight(game.remote == nil)
                 StatTile(title: String(localized: "Status"), value: status)
             }
@@ -252,14 +253,15 @@ private struct DetailBody: View {
 
     private var lastSession: String {
         guard let last = game.lastPlayed else {
-            return String(localized: "Never")
+            // Steam counted a play time without keeping the date.
+            return game.remote?.hasPlayTimeWithoutDate == true ? String(localized: "Unknown date") : String(localized: "Never")
         }
         return LauncherFormat.relativeDate(last).capitalizedFirstLetter
     }
 
     private var sizeOnDisk: String {
-        guard let size = game.remote?.sizeOnDisk, size > 0, game.isInstalled else { return "—" }
-        return SunlightFormat.bytes(size)
+        guard let size = game.sizeInfo else { return "—" }
+        return SunlightFormat.bytes(size.bytes)
     }
 
     private var status: String {
@@ -478,9 +480,14 @@ private struct InfoPanel: View {
             rows.append(row(String(localized: "Publisher"), publishers))
         }
         rows.append(Row(title: String(localized: "Release"), value: details?.releaseDate?.nonEmpty ?? (details?.year ?? art?.game?.releaseYear).map(String.init) ?? "—"))
-        rows.append(row(String(localized: "Genre"), list(details?.genres)))
+        // No placeholder for a game without genres, except to say Sunlight would tell.
+        if let genres = list(details?.genres) ?? list(game.remote?.categories) {
+            rows.append(Row(title: String(localized: "Genre"), value: genres))
+        } else if unknown {
+            rows.append(row(String(localized: "Genre"), nil))
+        }
         rows.append(row(String(localized: "Game Modes"), list(details?.features.map { Array($0.prefix(4)) })))
-        rows.append(Row(title: String(localized: "Platform"), value: game.title.platform ?? (game.title.isSystemApp ? String(localized: "Desktop") : "PC")))
+        rows.append(Row(title: String(localized: "Platform"), value: game.platformName ?? (game.title.isSystemApp ? String(localized: "Desktop") : "PC")))
         if let stores = art?.game?.storeNames, !stores.isEmpty {
             rows.append(Row(title: String(localized: "Stores"), value: stores.joined(separator: ", ")))
         } else if let provider = game.remote?.provider {
@@ -491,6 +498,9 @@ private struct InfoPanel: View {
         }
         if let score = details?.metacritic?.score, score > 0 {
             rows.append(Row(title: "Metacritic", value: String(score)))
+        }
+        if let library = game.remote?.libraryText {
+            rows.append(Row(title: String(localized: "Library"), value: library))
         }
         rows.append(row(String(localized: "Location"), game.installPath))
         rows.append(Row(title: String(localized: "HDR"), value: game.hdrSupported ? String(localized: "Supported") : String(localized: "Not Supported")))

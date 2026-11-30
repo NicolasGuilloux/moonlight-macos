@@ -64,6 +64,9 @@ enum StreamRevealOffer: Equatable {
     case oldServer
     /// The game ended before it was seen on screen.
     case gameStopped
+    /// Steam waits for an answer on the PC, such as a licence agreement (`game.attention`): it can be answered
+    /// through the stream. The wait for `game.ready` goes on.
+    case attention
 }
 
 /// Why a game the loading screen waited for ended before it was on screen: `game.stopped` with `end_reason`
@@ -119,6 +122,10 @@ struct StreamReadiness: Equatable {
     private(set) var shownByUserAt: Date?
     /// Why the game ended before it was on screen: the loading screen closes with an error.
     private(set) var failure: SunlightLaunchFailure?
+    /// What Steam waits for on the PC (`game.attention`), in Sunlight's words; nil once answered.
+    private(set) var attention: String?
+    /// Steam's name for that step, such as ShowEula.
+    private(set) var attentionDetail: String?
 
     init(mode: StreamRevealMode) {
         self.mode = mode
@@ -188,6 +195,8 @@ struct StreamReadiness: Equatable {
     /// and while the stream waits for it, the launch failed: Steam not answering, a start timeout, a game that quit.
     /// A game someone stopped (`stopped`, as Cancel does) isn't a failure: Show Stream is offered as before.
     mutating func gameEnded(_ session: SunlightSession?, at date: Date) {
+        attention = nil
+        attentionDetail = nil
         gameStopped(at: date)
         guard waitsForGame, detectedAt == nil, shownByUserAt == nil, failure == nil,
               session?.endReason != "stopped" else { return }
@@ -203,6 +212,10 @@ struct StreamReadiness: Equatable {
 
     /// A session of the stream's game, from an event or from GET /v1/sessions.
     mutating func session(_ session: SunlightSession, at date: Date) {
+        if session.isActive {
+            attention = session.attentionText
+            attentionDetail = attention == nil ? nil : session.attentionDetail
+        }
         if !session.isActive {
             gameEnded(session, at: date)
         } else if session.ready == true {
@@ -244,6 +257,10 @@ struct StreamReadiness: Equatable {
     /// detection.
     func offer(at date: Date) -> StreamRevealOffer? {
         guard let frame = firstFrameAt, detectedAt == nil else { return nil }
+        if attention != nil, mode != .firstFrame, gameStoppedAt == nil {
+            // At once: the dialog is on the streamed display.
+            return .attention
+        }
         switch mode {
         case .firstFrame:
             return nil

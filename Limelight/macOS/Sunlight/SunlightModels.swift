@@ -227,6 +227,14 @@ struct SunlightActivity: Decodable, Hashable {
     var sessions: Int?
 }
 
+/// Sizes for people, in decimal units (1 GB = 10^9 bytes) like the texts Sunlight writes ("6,5 To libres"), Steam
+/// and the Finder: Sunlight's `*_bytes` fields and game sizes are raw bytes.
+enum SunlightSize {
+    static func text(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
 /// A game in `GET /v1/games`.
 struct SunlightGame: Decodable, Hashable {
     let provider: String
@@ -239,6 +247,10 @@ struct SunlightGame: Decodable, Hashable {
     var sizeOnDisk: Int64?
     var installDir: String?
     var library: String?
+    /// `library` for people: an emulator folder's label ("Switch"), a Steam library's label, else its path.
+    var libraryLabel: String?
+    /// Estimated disk space of a game that isn't installed, in bytes; nil when unknown.
+    var installSize: Int64?
     var lastPlayed: SunlightDate?
     var playtimeMinutes: Int64?
     var activity: SunlightActivity?
@@ -249,6 +261,8 @@ struct SunlightGame: Decodable, Hashable {
     var progress: SunlightProgress?
     var steamAppid: Int64?
     var platform: String?
+    /// `platform` for people: "Nintendo Switch" for `switch`.
+    var platformName: String?
     var categories: [String]?
     var tags: [String]?
     var details: SunlightDetails?
@@ -275,6 +289,20 @@ struct SunlightGame: Decodable, Hashable {
 
     var isInstalled: Bool {
         installed ?? (state == SunlightInstallState.installed.rawValue)
+    }
+
+    /// Steam knows a play time but not when: games last played before Steam kept dates.
+    var hasPlayTimeWithoutDate: Bool {
+        (playtimeMinutes ?? 0) > 0 && lastPlayed?.date == nil
+    }
+
+    /// Where the game is, for people: the library's label, or its path (never a bare id such as `switch`).
+    var libraryText: String? {
+        if let label = libraryLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
+            return label
+        }
+        guard let library = library?.trimmingCharacters(in: .whitespacesAndNewlines), library.contains("/") else { return nil }
+        return library
     }
 
     /// Time played on the PC: the store's count, or Sunlight's history.
@@ -375,12 +403,29 @@ struct SunlightSession: Decodable, Hashable {
     var readyReason: String?
     /// Which probe saw the game, and which were tried (custom probes); nil from servers that don't say.
     var detection: SunlightReadyDetection?
+    /// `steam_waiting_user` while Steam waits for an answer on the PC (a licence agreement...), nil otherwise.
+    var attentionCode: String?
+    /// Steam's name for the step, such as ShowEula.
+    var attentionDetail: String?
+    /// What the PC waits for, in the language of the request: shown with Show Stream, to answer from the stream.
+    var attention: String?
 
     var key: SunlightGameKey {
         SunlightGameKey(provider: provider, id: gameId)
     }
 
-    /// Starting, running, stopping or orphaned, and not ended.
+    /// The launch waits for an answer on the PC: the text to show, nil when it doesn't.
+    var attentionText: String? {
+        guard attentionCode?.isEmpty == false else { return nil }
+        let text = attention?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let text, !text.isEmpty {
+            return text
+        }
+        return String(localized: "Steam is waiting for an answer on the PC.")
+    }
+
+    /// Starting, running, stopping or orphaned, and not ended (`game.stopped` says `ended`; older servers keep the
+    /// last live state there, with `ended_at`).
     var isActive: Bool {
         endedAt?.date == nil && state != "stopped" && state != "ended"
     }
@@ -863,7 +908,7 @@ struct SunlightEvent {
             return data(SunlightPendingLaunch.self).map(Kind.launchRequested) ?? .other(nil)
         case "game.launch_cancelled":
             return .launchCancelled(data(SunlightPendingLaunch.self))
-        case "game.starting", "game.started", "game.stopping", "game.stopped":
+        case "game.starting", "game.started", "game.stopping", "game.stopped", "game.attention":
             guard let session = data(SunlightSession.self) else { return .other(nil) }
             return .sessionChanged(type, session)
         case "game.ready":
